@@ -23,11 +23,11 @@ def main():
         # -I ignores ambient PYTHONPATH. The parent supplies the installed package root.
         sys.path.insert(0, sys.argv[1])
         sys.path.insert(0, str(Path(__file__).resolve().parent))
-        from pdf_core import PdfFailure, extract_pages
+        from pdf_core import PdfFailure, extract_pages, PUBLIC_MAX_PDF_BYTES
         stage = 'extract'
-        data = sys.stdin.buffer.read(2 * 1024**2 + 1)
-        if len(data) > 2 * 1024**2:
-            raise PdfFailure(413, 'PDF exceeds the 2 MB upload limit.')
+        data = sys.stdin.buffer.read(PUBLIC_MAX_PDF_BYTES + 1)
+        if len(data) > PUBLIC_MAX_PDF_BYTES:
+            raise PdfFailure(413, 'PDF exceeds the 4 MB upload limit.')
         result = {'pages': extract_pages(data, 20, 100_000)}
     except MemoryError:
         result = {'status': 503, 'detail': 'PDF processing capacity reached. Try a smaller file later.'}

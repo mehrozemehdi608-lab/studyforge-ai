@@ -43,7 +43,7 @@ def test_real_worker_multiple_pages_and_encrypted_pdf():
 
 
 @pytest.mark.parametrize('data,status', [(b'not pdf', 415), (b'%PDF-1.7 broken', 422),
-    (b'%PDF-' + b'x' * (2 * 1024**2), 413), (pdf_bytes(''), 422)],
+    (b'%PDF-' + b'x' * (4 * 1024**2), 413), (pdf_bytes(''), 422)],
     ids=['signature', 'malformed', 'oversize', 'scanned'])
 def test_real_worker_rejects_invalid_input(data, status):
     with pytest.raises(HTTPException) as error:

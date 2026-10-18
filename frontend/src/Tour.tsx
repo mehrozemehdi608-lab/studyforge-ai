@@ -20,7 +20,7 @@ export default function Tour({
       path: "/documents" + suffix,
       title: "Start with your lecture notes",
       text: publicPreview
-        ? "Use the bundled notes or upload a nonsensitive text PDF (2 MB, 20 pages, 100,000 characters). Uploads and progress are isolated to your browser session and expire after one hour, or sooner on hosting restart."
+        ? "Use the bundled notes or upload a nonsensitive text PDF (4 MB, 20 pages, 100,000 characters). Uploads and progress are isolated to your browser session and expire after one hour, or sooner on hosting restart."
         : "Upload a text-based PDF using Upload notes, or use the bundled Foundations of machine learning notes. Scanned PDFs need OCR. Expand the source text to inspect the evidence.",
     },
     {

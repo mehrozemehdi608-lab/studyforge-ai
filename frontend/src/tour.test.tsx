@@ -99,11 +99,37 @@ it("rejects an oversized public PDF before sending its contents", async () => {
   app();
   await screen.findByRole("region", { name: "Public sample preview" });
   const input = screen.getAllByLabelText("Upload PDF notes")[0];
-  const file = new File([new Uint8Array(2 * 1024 * 1024 + 1)], "large.pdf", { type: "application/pdf" });
+  const file = new File([new Uint8Array(4 * 1024 * 1024 + 1)], "large.pdf", { type: "application/pdf" });
   await userEvent.upload(input, file);
-  await screen.findByText(/PDF exceeds the 2 MB limit/);
+  await screen.findByText(/PDF exceeds the 4 MB limit/);
   expect(vi.mocked(api).mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
 });
+
+it.each([2 * 1024 * 1024 + 1, 4 * 1024 * 1024 - 1, 4 * 1024 * 1024])(
+  "accepts a public PDF of %i bytes and sends it as multipart FormData",
+  async (size) => {
+    const normal = vi.mocked(api).getMockImplementation()!;
+    vi.mocked(api).mockImplementation(async <T,>(path: string, init?: RequestInit) => {
+      if (path === "/settings")
+        return { provider: "MOCK", status: "Ready", public_demo: true } as T;
+      if (path === "/documents" && init?.method === "POST")
+        return { ...docs[0], id: 2, title: "boundary.pdf", demo: false } as T;
+      return (await normal(path, init)) as T;
+    });
+    app();
+    const notice = await screen.findByRole("region", { name: "Public sample preview" });
+    expect(notice.textContent).toContain("4 MB, 20 pages, 100,000 characters");
+    const file = new File([new Uint8Array(size)], "boundary.pdf", { type: "application/pdf" });
+    await userEvent.upload(screen.getAllByLabelText("Upload PDF notes")[0], file);
+    await screen.findByText(/Uploaded boundary.pdf/);
+    const calls = vi.mocked(api).mock.calls.filter(([, init]) => init?.method === "POST");
+    expect(calls).toHaveLength(1);
+    const request = calls[0][1]!;
+    expect(request.body).toBeInstanceOf(FormData);
+    expect((request.body as FormData).get("file")).toBe(file);
+    expect(request.headers).toBeUndefined(); // Browser supplies the multipart boundary.
+  },
+);
 
 it("confirms visitor-only sample reset and refreshes its actual statistics", async () => {
   const normal = vi.mocked(api).getMockImplementation()!;

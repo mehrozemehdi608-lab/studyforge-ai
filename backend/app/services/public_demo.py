@@ -15,6 +15,7 @@ from sqlalchemy import delete, select, func, or_, update, cast, Text, LargeBinar
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.requests import Request
 from starlette.responses import JSONResponse
+from .pdf_core import PUBLIC_MULTIPART_MAX_BYTES
 from ..models import (Document, Quiz, StudyMaterial, ResourceCache, VisitorRecord,
                       VisitorSession, SessionLocal, DemoBudget)
 
@@ -208,16 +209,17 @@ class PublicDemoMiddleware:
                 if path.rstrip('/').endswith('/ai/prepare'):
                     return await error(403, 'Real AI inference is disabled in this public MOCK demo.')
                 lease = await asyncio.to_thread(take_write_lease)
-                limit = 2 * 1024**2 + 65536 if path.rstrip('/') == '/api/documents' else 32768
+                limit = PUBLIC_MULTIPART_MAX_BYTES if path.rstrip('/') == '/api/documents' else 32768
                 body = bytearray()
                 try:
                     async with asyncio.timeout(15):
                         while True:
                             message = await receive()
                             if message['type'] == 'http.disconnect': return
-                            body.extend(message.get('body', b''))
-                            if len(body) > limit:
+                            chunk = message.get('body', b'')
+                            if len(body) + len(chunk) > limit:
                                 return await error(413, 'Request exceeds the public demo upload or form limit.')
+                            body.extend(chunk)
                             if not message.get('more_body'): break
                 except TimeoutError:
                     return await error(408, 'Upload timed out. Try a smaller file.')

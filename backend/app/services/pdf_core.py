@@ -2,6 +2,11 @@
 
 This module deliberately has no web application or database imports.
 """
+# Public files plus multipart metadata must fit below Vercel's 4.5 MB body cap.
+PUBLIC_MAX_PDF_BYTES = 4 * 1024**2
+PUBLIC_MULTIPART_MAX_BYTES = PUBLIC_MAX_PDF_BYTES + 64 * 1024
+
+
 class PdfFailure(Exception):
     def __init__(self, status_code, detail):
         super().__init__(detail)

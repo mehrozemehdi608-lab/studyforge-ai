@@ -5,6 +5,7 @@ from sqlalchemy import select, update, or_, JSON
 from sqlalchemy.orm import Session
 import asyncio
 from ..services.pdf import extract, bounded_extract
+from ..services.pdf_core import PUBLIC_MAX_PDF_BYTES
 from ..services.public_demo import documents_query, quizzes_query, register, capacity
 from ..models import Document, Quiz, get_db
 from ..schemas import DocumentOut, Concept, QuizRequest, QuizOut, AnswerRequest, ResultOut, AnalyticsOut, SettingsOut, ResetRequest, ResetOut, QuizReviewOut
@@ -56,7 +57,7 @@ def documents(db: Session = Depends(get_db)):
 async def upload(file: UploadFile, db: Session = Depends(get_db)):
     if not file.filename or not file.filename.lower().endswith('.pdf'):
         raise HTTPException(415, 'Choose a PDF file (.pdf).')
-    maximum = (2 if public_preview() else 10) * 1024 * 1024
+    maximum = PUBLIC_MAX_PDF_BYTES if public_preview() else 10 * 1024 * 1024
     data = await file.read(maximum + 1)
     await file.close()
     if len(data) > maximum:

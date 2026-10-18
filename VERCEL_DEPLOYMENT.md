@@ -6,7 +6,7 @@ Prepared locally only. Do not click Deploy, create accounts, connect a database,
 
 The application uses Vercel's native FastAPI integration. `pyproject.toml` selects Python 3.13 and `backend.app.vercel:app`; `vercel.json` builds React/Vite and sets a 60-second function ceiling. `app.frontend()` serves `frontend/dist` with a navigation fallback. CDN promotion is explicitly enabled for public static files; API routes and session checks remain in the function. This does not start a persistent Uvicorn server on Vercel. Do not reuse Render start commands, PORT settings, SQLite files, or background-worker assumptions.
 
-Vercel currently supports Python 3.13, a standard 500 MB Python bundle, a 4.5 MB request/response ceiling, and Hobby memory/duration limits. The 2 MiB PDF cap fits with multipart overhead. The pinned PyMuPDF package is available as a Linux compatible wheel; wheel availability is not proof of successful function execution. Exclusion rules remove local/private data and test/dependency folders from uploads/bundles. The build must still be inspected on the actual platform.
+Vercel currently supports Python 3.13, a standard 500 MB Python bundle, a 4.5 MB request/response ceiling, and Hobby memory/duration limits. The 4 MiB PDF cap fits with multipart overhead. The pinned PyMuPDF package is available as a Linux compatible wheel; wheel availability is not proof of successful function execution. Exclusion rules remove local/private data and test/dependency folders from uploads/bundles. The build must still be inspected on the actual platform.
 
 **Required external storage: a fresh, dedicated PostgreSQL database, such as Neon Free.** Vercel scratch SQLite and in-memory sessions cannot support reliable cross-instance records. No accounts or database have been created. PostgreSQL support and database-backed isolation/budgets are implemented, but live Neon operation is pending. This is the smallest proposed free external service, not a claim that Vercel alone persists data.
 
@@ -39,6 +39,8 @@ The GitHub repository was verified private and personally owned during local pre
 
 Do not set FRONTEND_DIST, PYTHON_VERSION, PORT, NEBIUS_API_KEY, or YouTube keys for this deployment. VERCEL is supplied by the platform. No VITE-prefixed secret is allowed. Missing shared storage fails clearly; the application does not fall back to a local database on Vercel.
 
+The public PDF cap is exactly 4,194,304 bytes (4 MiB, shown as 4 MB). The entire multipart body is capped at 4,259,840 bytes, including framing and all metadata, below a conservative 4,500,000-byte interpretation of Vercel's documented 4.5 MB ceiling. A 4 MiB file with normal browser framing fits; oversized metadata is rejected independently. The platform can reject larger malicious requests before Python runs. No Vercel setting can raise this request ceiling. The 20-page/100,000-character and worker/session/concurrency safeguards remain unchanged. No environment-variable change is needed for the 4 MiB patch; activation requires an approved commit/push and redeployment.
+
 ## Temporary data and limitations
 
 Each visitor receives an opaque secure cookie; its hash and ownership records live in the shared database. Sessions expire one hour after creation. Refreshes and function restarts can retain progress because PostgreSQL is shared; closing/losing cookies or expiry loses access. Expired rows are removed on the next application request, not by a guaranteed minute-by-minute background job. Provider backups/retention are outside this logical expiry. Do not use sensitive personal lecture notes for a public demonstration.
@@ -59,7 +61,7 @@ Neon/Vercel free quotas and availability can change. Creating an eligible free a
 - Refresh `/documents`, `/concepts`, `/source`, `/quiz`, `/analytics`, `/roadmap`, `/discover`, `/settings`; assets load, unknown API routes and missing assets return 404.
 - Use two separate browser profiles. Upload a nonsensitive valid PDF in A; ensure B cannot list it or retrieve its concepts/quiz/topics/results by guessed ID. Verify attempts and analytics are separate even for the shared sample notes.
 - Complete and reload a quiz, inspect source explanations and actual weak-topic recommendations. Repeat requests after cold starts; verify history remains on the shared database.
-- Reject >2 MiB, >20 pages, too much extracted text, malformed, encrypted, and scanned PDFs. Confirm parser processes/timeouts work on the actual Linux runtime and failures do not reveal paths or DSNs.
+- Reject >4 MiB, >20 pages, too much extracted text, malformed, encrypted, and scanned PDFs. Confirm parser processes/timeouts work on the actual Linux runtime and failures do not reveal paths or DSNs.
 - Reset A's sample progress with confirmation; preserve B's progress and A's uploaded-document attempts.
 - Check Crossref live/cached labels, errors, and YouTube fallback links. No invented metadata or model calls.
 - Inspect secure cookie flags, no-store responses, quotas, request sizes, logs, and session expiry. Check mobile/tablet/desktop tour and keyboard navigation.

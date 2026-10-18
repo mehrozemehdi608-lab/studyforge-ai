@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 from fastapi import HTTPException
-from .pdf_core import PdfFailure, extract_pages
+from .pdf_core import PdfFailure, extract_pages, PUBLIC_MAX_PDF_BYTES
 
 log = logging.getLogger(__name__)
 WORKER = Path(__file__).with_name('pdf_worker.py')
@@ -35,8 +35,8 @@ def bounded_extract(data, timeout=10):
     A fresh interpreter avoids multiprocessing.spawn re-importing a serverless web
     entrypoint. PDF bytes and extracted text travel only through anonymous pipes.
     """
-    if len(data) > 2 * 1024**2:
-        raise failure(413, 'pdf_size', 'PDF exceeds the 2 MB upload limit.')
+    if len(data) > PUBLIC_MAX_PDF_BYTES:
+        raise failure(413, 'pdf_size', 'PDF exceeds the 4 MB upload limit.')
     if not data.startswith(b'%PDF-'):
         raise failure(415, 'pdf_signature', 'This file does not contain a valid PDF signature.')
     started = time.monotonic()

@@ -117,7 +117,7 @@ def test_secure_cookie_and_forged_session_cannot_access_progress(visitors,monkey
 @pytest.mark.parametrize('name,data,expected',[
     ('notes.txt',b'no',415),('notes.pdf',b'not pdf',415),
     ('bad.pdf',b'%PDF- malformed',422),('scan.pdf',pdf_bytes(''),422),
-    ('big.pdf',b'%PDF-'+b'a'*(2*1024**2),413)], ids=['extension','signature','malformed','scan','oversize'])
+    ('big.pdf',b'%PDF-'+b'a'*(4*1024**2),413)], ids=['extension','signature','malformed','scan','oversize'])
 def test_public_file_validation(visitors,name,data,expected):
     response=visitors[0].post('/api/documents',files={'file':(name,data)})
     assert response.status_code==expected

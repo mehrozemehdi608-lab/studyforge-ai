@@ -198,7 +198,7 @@ function App() {
     try {
       if (!file.name.toLowerCase().endsWith(".pdf"))
         throw new Error("Choose a PDF file (.pdf).");
-      const maxMB = publicPreview ? 2 : 10;
+      const maxMB = publicPreview ? 4 : 10;
       if (file.size > maxMB * 1024 * 1024)
         throw new Error(`PDF exceeds the ${maxMB} MB limit.`);
       const body = new FormData();
@@ -351,7 +351,7 @@ function App() {
                   <div>
                     <span className="tag purple">PUBLIC SAMPLE PREVIEW</span>
                     <p>
-                      Your uploads and quiz progress belong to this browser session and expire after one hour, or sooner if hosting restarts. Text PDFs only: 2 MB, 20 pages, 100,000 characters; three uploads per visitor. Use nonsensitive demo notes. MOCK only; no Nebius inference.
+                      Your uploads and quiz progress belong to this browser session and expire after one hour, or sooner if hosting restarts. Text PDFs only: 4 MB, 20 pages, 100,000 characters; three uploads per visitor. Use nonsensitive demo notes. MOCK only; no Nebius inference.
                     </p>
                   </div>
                 </section>
