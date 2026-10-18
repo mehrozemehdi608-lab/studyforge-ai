@@ -13,6 +13,20 @@ from ..services.material import material
 from ..services.adaptive import performance
 from ..hosting import public_preview
 router = APIRouter(prefix='/api')
+
+async def extract_public_pdf(data):
+    # Keep the database admission lease until a cancelled request's parser exits.
+    # The supervised worker has its own hard timeout and cleanup.
+    worker = asyncio.create_task(asyncio.to_thread(bounded_extract, data))
+    try:
+        return await asyncio.shield(worker)
+    except asyncio.CancelledError:
+        try:
+            await worker
+        except Exception:
+            pass
+        raise
+
 def document(db, id):
     row = db.scalar(documents_query(db).where(Document.id == id))
     if not row: raise HTTPException(404, 'Document not found')
@@ -48,7 +62,7 @@ async def upload(file: UploadFile, db: Session = Depends(get_db)):
     if len(data) > maximum:
         raise HTTPException(413, f'PDF exceeds the {maximum // (1024*1024)} MB limit.')
     capacity(db, 'document')
-    pages = await asyncio.to_thread(bounded_extract, data) if public_preview() else extract(data)
+    pages = await extract_public_pdf(data) if public_preview() else extract(data)
     text = '\n\n'.join(pages)
     row = Document(title=Path(file.filename.replace('\\', '/')).name[:200], text=text, pages=pages, demo=False)
     db.add(row); register(db, 'document', row); db.commit(); db.refresh(row)

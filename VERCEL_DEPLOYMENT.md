@@ -45,6 +45,12 @@ Each visitor receives an opaque secure cookie; its hash and ownership records li
 
 Upload, global/visitor storage, parser, concurrency, and rate limits are documented in DEPLOYMENT_GUIDE.md. All original PDF binaries are discarded after extraction. There is no OCR, account recovery, hardened malware sandbox, or guarantee against distributed abuse. Busy/global-rate-limit errors are expected during simultaneous tests. Crossref can be unavailable or incomplete; YouTube videos are not retrieved without approved API access. MOCK is deterministic, not live NVIDIA inference.
 
+### PDF worker patch and verification
+
+The upload worker now starts `backend/app/services/pdf_worker.py` in a clean interpreter rather than using `multiprocessing.spawn` to bootstrap the hosting process again. `pdf_core.py` is deliberately independent of FastAPI, SQLAlchemy, and environment loading. Both files must be included with the Python source during deployment. No new dependencies or environment variables are required. A new approved Git commit and Vercel redeployment are needed to activate this patch; local tests do not change the deployed website.
+
+The removed module-global parser semaphore was the only source of the reported exact `PDF processing is busy. Retry shortly.` response. Production logs are needed to establish why its permit remained occupied. Worker failures now have safe `X-StudyForge-Error-Code` headers and classified server logs; raw PDF text, credentials, stderr, and filesystem paths are not logged. See `PDF_UPLOAD_FIX.md` for evidence, tests, and remaining live checks. Do not treat a 403 response from deployment protection as an application upload result.
+
 Neon/Vercel free quotas and availability can change. Creating an eligible free account is a remaining owner action. No permanent/always-on hosting is promised. A larger public student product requires stronger access controls, resource isolation, backup/retention design, and an appropriate service plan.
 
 ## Live preview verification

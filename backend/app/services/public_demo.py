@@ -88,8 +88,9 @@ def take_write_lease():
     token, now = secrets.token_hex(16), time.time()
     with SessionLocal() as db:
         transaction_limits(db)
+        # Outlast Vercel's configured 60-second ceiling if an instance is killed.
         changed = db.execute(update(DemoBudget).where(DemoBudget.id == 1, DemoBudget.lease_until <= now)
-                             .values(lease_until=now + 45, lease_owner=token))
+                             .values(lease_until=now + 75, lease_owner=token))
         if changed.rowcount != 1:
             raise HTTPException(503, 'The demo is processing another request. Retry shortly.')
         budget = db.get(DemoBudget, 1)

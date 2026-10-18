@@ -15,7 +15,7 @@ from test_app import client, pdf_bytes
 from app.main import app
 from app.models import Document, Quiz, SessionLocal, VisitorSession, VisitorRecord, DemoBudget, engine
 from app.services import public_demo as public
-from app.services.pdf import extract, bounded_extract, _parser
+from app.services.pdf import extract, bounded_extract
 import app.routers.api as routes
 
 
@@ -136,15 +136,11 @@ def test_page_character_limits_and_real_disposable_parser():
     assert 'Alpha' in bounded_extract(pdf_bytes('Alpha is a sufficiently long explicit definition for this test.'))[0]
 
 
-def test_parser_timeout_and_concurrency_are_bounded():
-    assert _parser.acquire(blocking=False)
-    try:
-        with pytest.raises(HTTPException) as exc: bounded_extract(b'%PDF-')
-        assert exc.value.status_code==503
-    finally: _parser.release()
+def test_parser_timeout_releases_worker_for_next_upload():
     with pytest.raises(HTTPException) as exc:
         bounded_extract(pdf_bytes('A long enough definition that is safe to read from this PDF.'),timeout=0)
     assert exc.value.status_code==408
+    assert bounded_extract(pdf_bytes('A long enough definition that is safe to read from this PDF.'))
 
 
 def test_body_stream_limits_cross_site_and_memory_failure(visitors,monkeypatch):

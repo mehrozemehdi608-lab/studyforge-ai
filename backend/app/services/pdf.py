@@ -1,87 +1,101 @@
-"""Bounded PDF extraction; hosted uploads run in a disposable child process."""
-import multiprocessing
-import threading
-import pymupdf
+"""Bounded extraction in a minimal interpreter, independent of the ASGI entrypoint."""
+import errno
+import importlib.util
+import json
+import logging
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
 from fastapi import HTTPException
+from .pdf_core import PdfFailure, extract_pages
+
+log = logging.getLogger(__name__)
+WORKER = Path(__file__).with_name('pdf_worker.py')
+
+
+def failure(status, code, detail):
+    # Never log uploaded text, raw exceptions, paths, or environment values.
+    log.warning('pdf_processing_failure code=%s status=%s', code, status)
+    return HTTPException(status, detail, headers={'X-StudyForge-Error-Code': code})
 
 
 def extract(data, page_limit=200, char_limit=2_000_000):
-    if not data.startswith(b'%PDF-'):
-        raise HTTPException(415, 'This file does not contain a valid PDF signature.')
     try:
-        with pymupdf.open(stream=data, filetype='pdf') as pdf:
-            if pdf.needs_pass:
-                raise HTTPException(422, 'Password-protected PDFs are not supported.')
-            if len(pdf) > page_limit:
-                raise HTTPException(422, f'PDF exceeds the {page_limit} page limit.')
-            pages, characters = [], 0
-            for page in pdf:
-                text = page.get_text('text', sort=True)
-                characters += len(text) + (2 if pages else 0)
-                if characters > char_limit:
-                    raise HTTPException(413, f'Extracted text exceeds the {char_limit:,} character limit.')
-                pages.append(text)
-    except HTTPException:
-        raise
-    except MemoryError:
-        raise HTTPException(503, 'PDF processing capacity reached. Try a smaller file later.')
-    except Exception:
-        raise HTTPException(422, 'Unable to read this PDF. It may be damaged or unreadable.')
-    if len('\n\n'.join(pages).strip()) < 40:
-        raise HTTPException(422, 'No usable text found. Scanned PDFs need OCR; upload a text-based PDF.')
-    return pages
-
-
-def _worker(connection, data):
-    try:
-        try:
-            import resource
-            resource.setrlimit(resource.RLIMIT_CPU, (5, 5))
-            resource.setrlimit(resource.RLIMIT_AS, (256 * 1024**2, 256 * 1024**2))
-        except ImportError:
-            pass  # Windows: parent still enforces hard wall timeout.
-        connection.send(('ok', extract(data, 20, 100_000)))
-    except HTTPException as error:
-        connection.send(('error', error.status_code, error.detail))
-    except BaseException:
-        try:
-            connection.send(('error', 503, 'PDF processing could not finish within available resources.'))
-        except BaseException:
-            pass
-    finally:
-        connection.close()
-
-
-_parser = threading.BoundedSemaphore(1)
+        return extract_pages(data, page_limit, char_limit)
+    except PdfFailure as error:
+        raise HTTPException(error.status_code, error.detail) from None
 
 
 def bounded_extract(data, timeout=10):
-    if not _parser.acquire(blocking=False):
-        raise HTTPException(503, 'PDF processing is busy. Retry shortly.')
-    try:
-        return _bounded_extract(data, timeout)
-    finally:
-        _parser.release()
+    """Public admission is serialized by the database lease, not a warm-process lock.
 
-
-def _bounded_extract(data, timeout=10):
-    context = multiprocessing.get_context('spawn')
-    receive, send = context.Pipe(duplex=False)
-    child = context.Process(target=_worker, args=(send, data), daemon=True)
+    A fresh interpreter avoids multiprocessing.spawn re-importing a serverless web
+    entrypoint. PDF bytes and extracted text travel only through anonymous pipes.
+    """
+    if len(data) > 2 * 1024**2:
+        raise failure(413, 'pdf_size', 'PDF exceeds the 2 MB upload limit.')
+    if not data.startswith(b'%PDF-'):
+        raise failure(415, 'pdf_signature', 'This file does not contain a valid PDF signature.')
+    started = time.monotonic()
+    child = None
     try:
-        child.start(); send.close()
-        if not receive.poll(timeout):
-            raise HTTPException(408, 'PDF processing timed out. Try a smaller text-based PDF.')
+        spec = importlib.util.find_spec('pymupdf')
+        if not spec or not spec.origin or not WORKER.is_file():
+            raise failure(500, 'pdf_worker_setup', 'PDF worker is unavailable. Contact the demo maintainer.')
+        package_root = str(Path(spec.origin).parent.parent)
+        allowed = {'SYSTEMROOT', 'WINDIR', 'PATH', 'PATHEXT', 'LD_LIBRARY_PATH',
+                   'DYLD_LIBRARY_PATH', 'LANG', 'LC_ALL', 'TMP', 'TEMP', 'TMPDIR'}
+        environment = {key: value for key, value in os.environ.items() if key.upper() in allowed}
+        child = subprocess.Popen(
+            [sys.executable, '-I', '-u', str(WORKER), package_root],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            env=environment,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
+        )
         try:
-            result = receive.recv()
-        except EOFError:
-            raise HTTPException(503, 'PDF processing capacity reached. Try a smaller file later.')
-        if result[0] == 'error':
-            raise HTTPException(result[1], result[2])
-        return result[1]
+            output, _ = child.communicate(input=data, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise failure(408, 'pdf_timeout', 'PDF processing timed out. Try a smaller text-based PDF.') from None
+        if child.returncode:
+            if child.returncode in (-getattr(signal, 'SIGKILL', 9), -getattr(signal, 'SIGXCPU', 24)):
+                raise failure(503, 'pdf_resource', 'PDF processing capacity reached. Try a smaller file later.')
+            raise failure(500, 'pdf_worker_exit', 'PDF worker stopped unexpectedly. Contact the demo maintainer.')
+        try:
+            if len(output) > 1_000_000:
+                raise ValueError()
+            result = json.loads(output)
+            if not isinstance(result, dict):
+                raise ValueError()
+            if 'status' in result:
+                status, detail = result.get('status'), result.get('detail')
+                if type(status) is not int or status not in (413, 415, 422, 500, 503) or not isinstance(detail, str) or len(detail) > 200:
+                    raise ValueError()
+                raise failure(status, 'pdf_worker_validation' if status < 500 else 'pdf_worker_capacity' if status == 503 else 'pdf_worker_setup', detail)
+            pages = result.get('pages')
+            if not isinstance(pages, list) or not 1 <= len(pages) <= 20 or any(not isinstance(page, str) for page in pages):
+                raise ValueError()
+            if len('\n\n'.join(pages).strip()) < 40 or len('\n\n'.join(pages)) > 100_000:
+                raise ValueError()
+        except (ValueError, TypeError, UnicodeError):
+            raise failure(500, 'pdf_worker_protocol', 'PDF worker returned an invalid result. Contact the demo maintainer.') from None
+        log.info('pdf_processing_success pages=%s elapsed_ms=%s', len(pages), round((time.monotonic() - started) * 1000))
+        return pages
+    except (OSError, MemoryError) as error:
+        resource_error = isinstance(error, MemoryError) or error.errno in (errno.ENOMEM, errno.EMFILE, errno.ENFILE, errno.EAGAIN)
+        if resource_error:
+            raise failure(503, 'pdf_host_capacity', 'PDF processing capacity reached. Try a smaller file later.') from None
+        raise failure(500, 'pdf_worker_setup', 'PDF worker could not start. Contact the demo maintainer.') from None
     finally:
-        receive.close(); send.close()
-        if child.pid:
-            if child.is_alive(): child.terminate()
-            child.join(timeout=1)
-            if child.is_alive(): child.kill(); child.join(timeout=1)
+        if child is not None:
+            if child.poll() is None:
+                child.kill()
+                try:
+                    child.communicate(timeout=2)
+                except subprocess.TimeoutExpired:
+                    log.error('pdf_processing_failure code=pdf_worker_cleanup status=500')
+            for stream in (child.stdin, child.stdout):
+                if stream is not None:
+                    stream.close()

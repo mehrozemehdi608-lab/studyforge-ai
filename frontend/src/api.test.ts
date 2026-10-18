@@ -2,6 +2,17 @@ import { afterEach, describe, it, expect, vi } from "vitest";
 import { api, post } from "./api";
 afterEach(() => vi.unstubAllGlobals());
 describe("REST client contract", () => {
+  it.each([
+    [408, "PDF processing timed out. Try a smaller text-based PDF."],
+    [500, "PDF worker could not initialize. Contact the demo maintainer."],
+    [503, "PDF processing capacity reached. Try a smaller file later."],
+    [503, "The demo is processing another request. Retry shortly."],
+  ])("preserves the backend PDF error for status %s", async (status, detail) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false, status, json: async () => ({ detail }),
+    }));
+    await expect(api("/documents", { method: "POST", body: new FormData() })).rejects.toThrow(detail);
+  });
   it("surfaces backend validation errors to the student", async () => {
     vi.stubGlobal(
       "fetch",
