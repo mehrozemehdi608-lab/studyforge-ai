@@ -1693,10 +1693,6 @@ function QuizPage({
 
 function SettingsPage({ onReset }: { onReset: () => Promise<void> }) {
   const [settings, setSettings] = useState<{
-    provider: string;
-    status: string;
-    description: string;
-    future_provider: string;
     public_demo?: boolean;
   } | null>(null);
   const [error, setError] = useState(""),
@@ -1724,78 +1720,31 @@ function SettingsPage({ onReset }: { onReset: () => Promise<void> }) {
   useEffect(() => {
     api<typeof settings>("/settings")
       .then(setSettings)
-      .catch((e) => setError(e.message));
+      .catch(() =>
+        setError(
+          "Could not load workspace settings. Please refresh and try again.",
+        ),
+      );
   }, []);
   return (
     <>
       <Heading
         title="Your workspace settings"
-        subtitle="A transparent look at how StudyForge works."
+        subtitle="Manage your sample practice progress."
       />
       {error && (
         <div className="error" role="alert">
           {error}
         </div>
       )}
-      <section className="panel settings-card">
-        <span className="eyebrow">CURRENT AI PROVIDER</span>
-        <h2>
-          {settings?.provider || "Loading…"}{" "}
-          <span className="tag green">{settings?.status}</span>
-        </h2>
-        <p>{settings?.description}</p>
-        <div className="notice">
-          MOCK works offline without credentials and is not real AI. NEBIUS
-          requires approved server-side configuration and explicit preparation.
-          There is no chatbot.
-        </div>
-      </section>
-      <section className="panel settings-card">
-        <span className="eyebrow">OPTIONAL INFERENCE PROVIDER</span>
-        <h2>Nebius + NVIDIA Nemotron</h2>
-        <p>
-          The Token Factory integration supports configurable NVIDIA Nemotron
-          models with JSON Schema output. It is disabled by default and has not
-          been live-verified. Configure approved credentials only in the backend
-          environment; never enter keys in this browser.
-        </p>
-      </section>
-      <section className="panel settings-card">
-        <h3>{settings?.public_demo ? "Temporary visitor data & privacy" : "Local data & privacy"}</h3>
-        <p>
-          {settings?.public_demo ? "This demo uses a server-managed browser session to isolate uploads and quiz progress. Data expires one hour after the session starts and may disappear sooner on hosting restart. Losing the session cookie loses access. Upload only nonsensitive demonstration notes. Optional Discover research lookup sends only your selected topic to Crossref, never the PDF text or quiz history. Nebius inference is disabled." : <>Notes and quiz results are stored in local SQLite. PDF text is
-          rendered as plain text. In NEBIUS mode, explicit preparation sends the
-          selected document text to the configured external provider. This
-          single-user development app has no authentication; keep its servers
-          bound to localhost.</>}
-        </p>
-        <h3>Demo sources</h3>
-        <p>
-          The bundled notes are original, curated educational summaries checked
-          against the scikit-learn documentation.
-        </p>
-        <a
-          href="https://scikit-learn.org/stable/supervised_learning.html"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Supervised learning ↗
-        </a>
-        <br />
-        <a
-          href="https://scikit-learn.org/stable/modules/cross_validation.html"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Model evaluation and cross-validation ↗
-        </a>
-      </section>
+      {!settings && !error && <p role="status">Loading settings…</p>}
       <section className="panel settings-card">
         <span className="eyebrow">DEMO WORKSPACE</span>
         <h2>Reset sample quiz progress</h2>
         {settings?.public_demo && (
           <p>
-            Reset affects only this visitor’s sample quizzes. Uploaded notes and their results remain until session expiry.
+            Reset affects only this visitor’s sample quizzes. Uploaded notes and
+            their results remain until session expiry.
           </p>
         )}
         <p>
@@ -1833,13 +1782,23 @@ function SettingsPage({ onReset }: { onReset: () => Promise<void> }) {
         ) : (
           <button
             className="button secondary"
-            disabled={resetting}
+            disabled={resetting || !settings}
             onClick={() => setConfirm(true)}
           >
             Reset demo progress
           </button>
         )}
       </section>
+      {settings && (
+        <details className="settings-privacy">
+          <summary>Privacy notice</summary>
+          <p>
+            {settings.public_demo
+              ? "Your uploads and progress belong to this browser session and expire after one hour. Use nonsensitive notes. Research searches share only the selected topic with Crossref."
+              : "This local workspace is intended for your own device. Research searches share only the selected topic with Crossref. Preparing notes with an external AI provider sends their text to that provider."}
+          </p>
+        </details>
+      )}
     </>
   );
 }

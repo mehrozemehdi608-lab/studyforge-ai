@@ -6,7 +6,6 @@ import {
   ArrowUpRight,
   BookOpen,
   Compass,
-  Search,
   Youtube,
   FileSearch,
   Target,
@@ -73,25 +72,6 @@ function External({
     </a>
   );
 }
-function Provenance({ section }: { section: Section<unknown> }) {
-  return (
-    <div className="resource-provenance">
-      <span className="tag">
-        {section.status === "live"
-          ? "LIVE RETRIEVAL"
-          : section.status === "cached"
-            ? "CACHED RETRIEVAL"
-            : section.status.toUpperCase()}
-      </span>
-      {section.fetched_at && (
-        <small>Retrieved {new Date(section.fetched_at).toLocaleString()}</small>
-      )}
-      <p role={section.status === "unavailable" ? "alert" : undefined}>
-        {section.notice}
-      </p>
-    </div>
-  );
-}
 export default function Discover({ docs }: { docs: Doc[] }) {
   const demo = useContext(DemoContext);
   const navigate = useNavigate(),
@@ -106,6 +86,8 @@ export default function Discover({ docs }: { docs: Doc[] }) {
   const [error, setError] = useState(""),
     [result, setResult] = useState<DiscoverResult | null>(null);
   const [version, setVersion] = useState(0);
+  const [researchVersion, setResearchVersion] = useState(0);
+  const [researchError, setResearchError] = useState(false);
   const request = useRef(0);
   const current =
     choices?.topics.find((t) => t.topic === requestedTopic) ||
@@ -114,8 +96,6 @@ export default function Discover({ docs }: { docs: Doc[] }) {
   const youtubeLink =
     "https://www.youtube.com/results?search_query=" +
     encodeURIComponent(topic + " lecture tutorial");
-  const researchLink =
-    "https://search.crossref.org/?q=" + encodeURIComponent(topic);
   useEffect(() => {
     let live = true;
     setChoices(null);
@@ -126,8 +106,8 @@ export default function Discover({ docs }: { docs: Doc[] }) {
         .then((value) => {
           if (live) setChoices(value);
         })
-        .catch((e) => {
-          if (live) setError(e.message);
+        .catch(() => {
+          if (live) setError("Could not load topics. Please try again.");
         })
         .finally(() => {
           if (live) setLoading(false);
@@ -137,30 +117,62 @@ export default function Discover({ docs }: { docs: Doc[] }) {
     };
   }, [documentId, version]);
   useEffect(() => {
-    request.current += 1;
-    setResult(null);
-    setBusy(false);
-    return () => {
-      request.current += 1;
-    };
-  }, [documentId, topic, demo]);
-  async function search() {
     const sequence = ++request.current;
-    setBusy(true);
-    setError("");
-    try {
-      const value = await post<DiscoverResult>("/discover/search", {
+    setResult(null);
+    setResearchError(false);
+    setBusy(!!topic);
+    if (topic && choices?.document_id === documentId) {
+      void post<DiscoverResult>("/discover/search", {
         document_id: documentId,
         topic,
         ...(demo ? { demo: true } : {}),
-      });
-      if (sequence === request.current) setResult(value);
-    } catch (e) {
-      if (sequence === request.current) setError((e as Error).message);
-    } finally {
-      if (sequence === request.current) setBusy(false);
+      })
+        .then((value) => {
+          if (sequence !== request.current) return;
+          if (
+            value.document_id !== documentId ||
+            value.topic !== topic ||
+            !value.research ||
+            !Array.isArray(value.research.items)
+          )
+            throw new Error("Mismatched research response");
+          setResult(value);
+        })
+        .catch(() => {
+          if (sequence === request.current) setResearchError(true);
+        })
+        .finally(() => {
+          if (sequence === request.current) setBusy(false);
+        });
+    } else {
+      setBusy(false);
     }
-  }
+    return () => {
+      request.current += 1;
+    };
+  }, [documentId, topic, demo, choices?.document_id, researchVersion]);
+  // Only display verified backend results for the active document and topic.
+  const research =
+    result?.document_id === documentId && result.topic === topic
+      ? result.research
+      : null;
+  const papers =
+    research?.items.filter((paper) => {
+      try {
+        const url = new URL(paper.url);
+        return (
+          !!paper.title.trim() &&
+          url.protocol === "https:" &&
+          !url.username &&
+          !url.password
+        );
+      } catch {
+        return false;
+      }
+    }) || [];
+  const researchUnavailable =
+    researchError ||
+    (!!research && !["live", "cached"].includes(research.status));
   return (
     <>
       <div className="page-heading">
@@ -173,7 +185,7 @@ export default function Discover({ docs }: { docs: Doc[] }) {
           </p>
           {demo && (
             <p className="demo-copy">
-              DEMO MODE · Search links only. No external resource API requests.
+              DEMO MODE · Explore sample notes and topic searches.
             </p>
           )}
         </div>
@@ -208,7 +220,6 @@ export default function Discover({ docs }: { docs: Doc[] }) {
             <label className="select-label">
               Lecture notes
               <select
-                disabled={busy}
                 value={documentId}
                 onChange={(e) =>
                   navigate(`/discover?document=${e.target.value}`)
@@ -241,7 +252,7 @@ export default function Discover({ docs }: { docs: Doc[] }) {
           )}
           {choices?.notice && (
             <div className="notice">
-              {choices.notice}{" "}
+              Some topics are unavailable. Review the source concepts and try again.{" "}
               <Link
                 className="text-link"
                 to={`/concepts?document=${documentId}`}
@@ -287,7 +298,6 @@ export default function Discover({ docs }: { docs: Doc[] }) {
                           : "discover-topic"
                       }
                       aria-pressed={topic === t.topic}
-                      disabled={busy}
                       onClick={() =>
                         navigate(
                           `/discover?document=${documentId}&topic=${encodeURIComponent(t.topic)}`,
@@ -334,166 +344,63 @@ export default function Discover({ docs }: { docs: Doc[] }) {
                           Practice topic
                         </Link>
                       </div>
-                      <button
-                        className="button primary"
-                        disabled={busy || loading}
-                        onClick={() => void search()}
-                      >
-                        <Search size={17} />
-                        {busy
-                          ? "Searching resources…"
-                          : result
-                            ? "Check resources again"
-                            : "Find resources"}
-                      </button>
-                      <small>
-                        Up to three candidates per source. Cached results are
-                        reused for 24 hours.
-                      </small>
                     </section>
-                    {busy && (
-                      <div className="notice" role="status">
-                        Checking available resource services…
-                      </div>
-                    )}
                     <section
-                      className="panel discover-section"
+                      className="panel discover-section discover-youtube"
                       aria-label="YouTube video resources"
                     >
-                      <div className="section-title">
-                        <h3>
-                          <Youtube size={21} /> YouTube videos
-                        </h3>
-                        <External href={youtubeLink}>Search YouTube</External>
-                      </div>
+                      <h3>
+                        <Youtube size={21} aria-hidden="true" /> YouTube Videos
+                      </h3>
                       <p>
-                        StudyForge sorts topic matches before popularity. This
-                        ordering is ours; view counts and metadata come from
-                        YouTube. Candidates are not quality endorsements.
+                        Find relevant YouTube videos to better understand{" "}
+                        {topic}.
                       </p>
-                      {result ? (
-                        <>
-                          <Provenance section={result.youtube} />
-                          <div className="resource-videos">
-                            {result.youtube.items.map((v) => (
-                              <article className="resource-video" key={v.id}>
-                                {v.thumbnail && (
-                                  <a
-                                    href={v.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                  >
-                                    <img
-                                      src={v.thumbnail}
-                                      alt={`Thumbnail for ${v.title}`}
-                                      loading="lazy"
-                                      referrerPolicy="no-referrer"
-                                    />
-                                  </a>
-                                )}
-                                <div>
-                                  <span className="eyebrow">YOUTUBE</span>
-                                  <h4>
-                                    <External href={v.url}>{v.title}</External>
-                                  </h4>
-                                  <p>{v.channel}</p>
-                                  <small>
-                                    {v.view_count === null
-                                      ? "View count not supplied"
-                                      : `${v.view_count.toLocaleString()} views`}
-                                  </small>
-                                </div>
-                              </article>
-                            ))}
-                          </div>
-                          {!result.youtube.items.length && (
-                            <p className="resource-empty">
-                              No video recommendations to display. The YouTube
-                              search link is available without a key.
-                            </p>
-                          )}
-                        </>
-                      ) : (
-                        <div className="resource-empty">
-                          <Youtube size={26} />
-                          <p>
-                            Use Find resources to check for recommendations.
-                            Without an optional API key, YouTube topic search is
-                            always available.
-                          </p>
-                        </div>
-                      )}
+                      <External
+                        href={youtubeLink}
+                        className="button secondary youtube-search"
+                      >
+                        Search YouTube
+                      </External>
                     </section>
                     <section
-                      className="panel discover-section"
+                      className="panel discover-section discover-research"
                       aria-label="Scholarly research resources"
+                      aria-busy={busy || (!research && !researchError)}
                     >
-                      <div className="section-title">
-                        <h3>
-                          <BookOpen size={21} /> Research resources
-                        </h3>
-                        <External href={researchLink}>Search Crossref</External>
-                      </div>
-                      <p>
-                        Scholarly metadata supplied by Crossref. Journal
-                        articles, conference papers, chapters, and posted
-                        content are labeled individually. Indexing does not
-                        establish accuracy or peer review; full text may require
-                        access.
-                      </p>
-                      {result ? (
-                        <>
-                          <Provenance section={result.research} />
-                          {result.research.items.map((p) => (
-                            <article className="resource-paper" key={p.doi}>
-                              <div className="resource-paper-meta">
-                                <span className="tag purple">
-                                  {p.resource_type}
-                                </span>
-                                <span>
-                                  {p.year} · {p.source}
-                                </span>
-                              </div>
-                              <h4>
-                                <External href={p.url}>{p.title}</External>
-                              </h4>
-                              <p>{p.authors.join(", ")}</p>
-                              <small>DOI: {p.doi}</small>
-                              {p.abstract ? (
-                                <details>
-                                  <summary>
-                                    Read publisher-supplied abstract excerpt
-                                  </summary>
-                                  <p>{p.abstract}</p>
-                                </details>
-                              ) : (
-                                <small>No abstract supplied by Crossref.</small>
-                              )}
-                            </article>
-                          ))}
-                          {!result.research.items.length && (
-                            <p className="resource-empty">
-                              No verified research metadata to display. Search
-                              Crossref directly or try another topic.
-                            </p>
-                          )}
-                        </>
-                      ) : (
-                        <div className="resource-empty">
-                          <FileSearch size={26} />
-                          <p>
-                            No lookup has run yet. Crossref’s public API needs
-                            no account or key; live lookup can be disabled in
-                            server configuration.
+                      <h3>
+                        <BookOpen size={21} aria-hidden="true" /> Research
+                        Resources
+                      </h3>
+                      {busy || (!research && !researchError) ? (
+                        <p role="status">Finding articles…</p>
+                      ) : researchUnavailable ? (
+                        <div className="research-retry">
+                          <p role="alert">
+                            Research search is unavailable right now. Please try
+                            again.
                           </p>
+                          <button
+                            className="button secondary"
+                            onClick={() => setResearchVersion((v) => v + 1)}
+                          >
+                            Try again
+                          </button>
                         </div>
+                      ) : papers.length ? (
+                        <ul className="research-links">
+                          {papers.map((paper) => (
+                            <li key={paper.doi}>
+                              <External href={paper.url}>
+                                {paper.title}
+                              </External>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p>No results found.</p>
                       )}
                     </section>
-                    <p className="discover-footnote">
-                      These are external learning resources, not AI-generated
-                      citations. No resources are bundled or fabricated for demo
-                      notes. Verify sources before relying on findings.
-                    </p>
                   </>
                 ) : (
                   <div className="notice">

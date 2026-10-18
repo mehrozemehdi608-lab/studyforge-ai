@@ -269,7 +269,7 @@ describe("Demo reset", () => {
         <SettingsPage onReset={refresh} />
       </MemoryRouter>,
     );
-    await screen.findByText("MOCK");
+    await waitFor(() => expect((screen.getByRole("button", { name: "Reset demo progress" }) as HTMLButtonElement).disabled).toBe(false));
     await userEvent.click(
       screen.getByRole("button", { name: "Reset demo progress" }),
     );
@@ -307,5 +307,71 @@ describe("Untrusted source rendering", () => {
     );
     await screen.findByText('<img src=x onerror="alert(1)">');
     expect(container.querySelector("img")).toBeNull();
+  });
+});
+
+describe("Simplified settings", () => {
+  it("keeps meaningful reset controls and removes the three technical information cards", async () => {
+    vi.mocked(api).mockResolvedValue({
+      public_demo: true,
+      provider: "MOCK",
+      status: "Ready",
+      description: "Private configuration details",
+    });
+    render(<SettingsPage onReset={vi.fn()} />);
+    await screen.findByText(/Reset affects only this visitor/);
+    expect(
+      screen.getByRole("heading", { name: "Your workspace settings" }),
+    ).toBeTruthy();
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Reset demo progress",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
+    for (const text of [
+      /CURRENT AI PROVIDER/,
+      /OPTIONAL INFERENCE PROVIDER/,
+      /Nebius \+ NVIDIA/,
+      /Temporary visitor data & privacy/,
+      /Local data & privacy/,
+      /Demo sources/,
+      /Private configuration details/,
+    ])
+      expect(screen.queryByText(text)).toBeNull();
+    expect(document.querySelectorAll(".settings-card")).toHaveLength(1);
+    const privacy = screen.getByText("Privacy notice").closest("details")!;
+    expect(privacy.open).toBe(false);
+    await userEvent.click(screen.getByText("Privacy notice"));
+    expect(privacy.open).toBe(true);
+    expect(privacy.textContent).toContain("expire after one hour");
+    expect(privacy.textContent).not.toMatch(/SQLite|SHA|backend|API key/);
+  });
+  it("shows loading and a safe failure instead of an empty settings page", async () => {
+    let fail!: (reason: Error) => void;
+    vi.mocked(api).mockReturnValue(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    render(<SettingsPage onReset={vi.fn()} />);
+    expect(screen.getByText("Loading settings…")).toBeTruthy();
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Reset demo progress",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    fail(new Error("Internal credential-related setup error"));
+    await screen.findByRole("alert");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Could not load workspace settings. Please refresh and try again.",
+    );
+    expect(screen.queryByText(/Internal credential/)).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "Reset sample quiz progress" }),
+    ).toBeTruthy();
   });
 });

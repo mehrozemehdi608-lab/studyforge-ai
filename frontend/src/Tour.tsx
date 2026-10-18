@@ -46,12 +46,12 @@ export default function Tour({
     {
       path: "/discover" + suffix,
       title: "Find another perspective",
-      text: "Select a topic and read why it was suggested. In demo mode, Find resources shows honest search links without calling external APIs. Outside demo mode, optional services return real metadata with live or cached labels.",
+      text: "Select a topic to look for relevant articles automatically, or open a YouTube search. Read why the topic was suggested and check the original source before using it. Article availability depends on the selected notes and resource service.",
     },
     {
       path: "/settings",
       title: "A transparent demonstration",
-      text: "MOCK works without credentials. The optional Nebius/NVIDIA integration is implemented but real inference is pending approval and successful testing. Your notes and previous quiz history remain intact. Replay this tour at any time.",
+      text: "Settings lets you reset sample quiz progress while keeping uploaded notes and their quiz results. Open the short privacy notice for details about your workspace. You can replay this tour at any time.",
     },
   ];
   useEffect(() => {

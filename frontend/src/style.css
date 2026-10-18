@@ -1639,6 +1639,69 @@ select {
 .discover-section > p {
   font-size: 12px;
 }
+.discover-youtube {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+.discover-youtube > h3,
+.discover-youtube > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.discover-youtube > h3 > svg {
+  flex-shrink: 0;
+  color: #b7a3f3;
+}
+.discover-youtube > p {
+  font-size: 13px;
+  line-height: 1.7;
+}
+.discover-youtube .youtube-search {
+  max-width: 100%;
+}
+.discover-research > h3 {
+  margin: 0 0 16px;
+}
+.discover-research > p,
+.research-retry > p {
+  margin: 0;
+}
+.research-links {
+  margin: 0;
+  padding-left: 20px;
+  color: #b7a3f3;
+}
+.research-links li + li {
+  margin-top: 12px;
+}
+.research-links .text-link {
+  margin: 0;
+  max-width: 100%;
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.research-links svg {
+  flex-shrink: 0;
+}
+.research-retry .button {
+  margin-top: 12px;
+}
+.settings-privacy {
+  margin-top: 20px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #9da5bc;
+}
+.settings-privacy summary {
+  cursor: pointer;
+  color: #c9b9ec;
+}
+.settings-privacy p {
+  max-width: 76ch;
+}
 .resource-provenance {
   display: flex;
   flex-wrap: wrap;

@@ -7,6 +7,7 @@ import {
   cleanup,
   waitFor,
   within,
+  act,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
@@ -63,7 +64,10 @@ const result: DiscoverResult = {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(api).mockResolvedValue(choices);
-  vi.mocked(post).mockResolvedValue(result);
+  vi.mocked(post).mockImplementation(async (_path, body) => ({
+    ...result,
+    topic: (body as { topic: string }).topic,
+  }));
 });
 afterEach(cleanup);
 function page(url = "/discover?document=1", notes = docs) {
@@ -73,103 +77,202 @@ function page(url = "/discover?document=1", notes = docs) {
     </MemoryRouter>,
   );
 }
-it("shows weak-topic reasons and useful external searches without automatic requests", async () => {
+const paper = {
+  title: "Offline paper fixture",
+  authors: ["Fixture Author"],
+  year: 2024,
+  doi: "10.9999/test",
+  url: "https://doi.org/10.9999/test",
+  abstract: "Source abstract fixture.",
+  resource_type: "Journal article",
+  source: "Crossref",
+};
+function researchCard() {
+  return screen.getByRole("region", { name: "Scholarly research resources" });
+}
+it("automatically searches the existing first topic and retains weak-topic guidance", async () => {
   page();
-  await screen.findByRole("heading", { name: "Gravity" });
+  await screen.findByText("No results found.");
   expect(screen.getByText(/0% across the last 2 answers/)).toBeTruthy();
-  expect(post).not.toHaveBeenCalled();
-  const link = screen.getByRole("link", { name: "Search YouTube" });
-  expect(link.getAttribute("href")).toContain("Gravity%20lecture%20tutorial");
-  expect(link.getAttribute("target")).toBe("_blank");
-  expect(link.getAttribute("rel")).toContain("noopener");
-});
-it("searches explicitly and shows honest no-key and empty results", async () => {
-  page();
-  await screen.findByRole("button", { name: "Find resources" });
-  await userEvent.click(screen.getByRole("button", { name: "Find resources" }));
-  await screen.findByText(/recommendations need an optional YOUTUBE_API_KEY/);
-  expect(post).toHaveBeenCalledWith("/discover/search", {
+  expect(post).toHaveBeenCalledExactlyOnceWith("/discover/search", {
     document_id: 1,
     topic: "Gravity",
   });
-  expect(screen.getByText(/No verified research metadata/)).toBeTruthy();
-  expect(screen.getByText("LIVE RETRIEVAL")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Find resources" })).toBeNull();
+  const youtube = screen.getByRole("region", {
+    name: "YouTube video resources",
+  });
+  expect(youtube.children).toHaveLength(3);
+  expect(
+    within(youtube).getByText(
+      "Find relevant YouTube videos to better understand Gravity.",
+    ),
+  ).toBeTruthy();
+  expect(within(youtube).getAllByRole("link")).toHaveLength(1);
+  expect(youtube.textContent).not.toMatch(
+    /SETUP|API|key|metadata|recommendations|popularity/i,
+  );
 });
-it("renders returned video metadata, scholarly types, abstracts, and cache provenance", async () => {
+it("keeps encoded YouTube search independent of the automatic research request", async () => {
+  const topic = "Binary Search Trees & C++ / café";
+  vi.mocked(api).mockResolvedValue({
+    ...choices,
+    topics: [{ ...choices.topics[0], topic }],
+  });
+  page(`/discover?document=1&topic=${encodeURIComponent(topic)}`);
+  await screen.findByText("No results found.");
+  const link = screen.getByRole("link", { name: "Search YouTube" });
+  expect(link.getAttribute("href")).toBe(
+    "https://www.youtube.com/results?search_query=" +
+      encodeURIComponent(topic + " lecture tutorial"),
+  );
+  expect(link.getAttribute("target")).toBe("_blank");
+  expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+  link.addEventListener("click", (event) => event.preventDefault(), {
+    once: true,
+  });
+  await userEvent.click(link);
+  expect(screen.getByRole("heading", { name: topic })).toBeTruthy();
+  expect(post).toHaveBeenCalledTimes(1);
+});
+it.each(["live", "cached"] as const)(
+  "displays only returned research title links for %s results",
+  async (status) => {
+    vi.mocked(post).mockResolvedValue({
+      ...result,
+      research: { ...result.research, status, items: [paper] },
+    });
+    page();
+    const link = await screen.findByRole("link", { name: paper.title });
+    expect(link.getAttribute("href")).toBe(paper.url);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(within(researchCard()).getAllByRole("link")).toHaveLength(1);
+    expect(researchCard().textContent).not.toMatch(
+      /Crossref|LIVE RETRIEVAL|CACHED RETRIEVAL|Retrieved|2026|2024|Fixture Author|abstract|metadata|indexing/i,
+    );
+    expect(screen.queryByRole("link", { name: "Search Crossref" })).toBeNull();
+    expect(screen.queryByText("No results found.")).toBeNull();
+  },
+);
+it("renders exactly one concise empty state for a successful empty response", async () => {
+  page();
+  await screen.findByText("No results found.");
+  expect(within(researchCard()).getAllByText("No results found.")).toHaveLength(
+    1,
+  );
+  expect(researchCard().textContent).toBe(
+    " Research ResourcesNo results found.",
+  );
+  expect(within(researchCard()).queryAllByRole("link")).toHaveLength(0);
+});
+it("keeps loading distinct from a successful empty search", async () => {
+  let finish!: (value: DiscoverResult) => void;
+  vi.mocked(post).mockReturnValue(
+    new Promise<DiscoverResult>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  page();
+  await screen.findByText("Finding articles…");
+  expect(researchCard().getAttribute("aria-busy")).toBe("true");
+  expect(screen.queryByText("No results found.")).toBeNull();
+  finish(result);
+  await screen.findByText("No results found.");
+  expect(researchCard().getAttribute("aria-busy")).toBe("false");
+});
+it("shows a friendly network error and retries without showing technical details or empty success", async () => {
+  vi.mocked(post).mockRejectedValueOnce(
+    new Error("Crossref HTTP 429, internal endpoint details"),
+  );
+  page();
+  await screen.findByText(
+    "Research search is unavailable right now. Please try again.",
+  );
+  expect(screen.queryByText("No results found.")).toBeNull();
+  expect(researchCard().textContent).not.toMatch(/HTTP|429|endpoint|Crossref/);
+  await userEvent.click(
+    within(researchCard()).getByRole("button", { name: "Try again" }),
+  );
+  await screen.findByText("No results found.");
+  expect(post).toHaveBeenCalledTimes(2);
+});
+it.each(["unavailable", "disabled", "setup"] as const)(
+  "does not mistake %s service status for zero results",
+  async (status) => {
+    vi.mocked(post).mockResolvedValue({
+      ...result,
+      research: {
+        ...result.research,
+        status,
+        notice: "Technical provider configuration",
+      },
+    });
+    page();
+    await screen.findByText(
+      "Research search is unavailable right now. Please try again.",
+    );
+    expect(screen.queryByText("No results found.")).toBeNull();
+    expect(screen.queryByText("Technical provider configuration")).toBeNull();
+  },
+);
+it("discards stale results when changing topic while a request is pending", async () => {
+  let finishOld!: (value: DiscoverResult) => void;
+  vi.mocked(post).mockImplementationOnce(
+    () =>
+      new Promise<DiscoverResult>((resolve) => {
+        finishOld = resolve;
+      }),
+  );
+  vi.mocked(post).mockResolvedValueOnce({
+    ...result,
+    topic: "Velocity",
+    research: {
+      ...result.research,
+      items: [{ ...paper, title: "Velocity fixture" }],
+    },
+  });
+  page();
+  await screen.findByText("Finding articles…");
+  await userEvent.click(screen.getByRole("button", { name: /Velocity/ }));
+  await screen.findByRole("link", { name: "Velocity fixture" });
+  await act(async () => {
+    finishOld({ ...result, research: { ...result.research, items: [paper] } });
+  });
+  await waitFor(() =>
+    expect(screen.queryByRole("link", { name: paper.title })).toBeNull(),
+  );
+  expect(screen.getByRole("link", { name: "Velocity fixture" })).toBeTruthy();
+  expect(
+    screen.getByText(
+      "Find relevant YouTube videos to better understand Velocity.",
+    ),
+  ).toBeTruthy();
+});
+it("ignores unsafe destinations and does not invent a replacement URL", async () => {
   vi.mocked(post).mockResolvedValue({
     ...result,
-    youtube: {
-      ...result.youtube,
-      status: "cached",
-      fetched_at: "2026-10-17T12:00:00Z",
-      items: [
-        {
-          id: "aaaaaaaaaaa",
-          title: "Offline gravity video fixture",
-          channel: "Fixture channel",
-          thumbnail: "https://i.ytimg.com/vi/aaaaaaaaaaa/mqdefault.jpg",
-          view_count: 1200,
-          url: "https://www.youtube.com/watch?v=aaaaaaaaaaa",
-        },
-      ],
-    },
     research: {
       ...result.research,
       items: [
-        {
-          title: "Offline paper fixture",
-          authors: ["Fixture Author"],
-          year: 2024,
-          doi: "10.9999/test",
-          url: "https://doi.org/10.9999/test",
-          abstract: "Source abstract fixture.",
-          resource_type: "Preprint / posted content",
-          source: "Crossref",
-        },
+        { ...paper, url: "javascript:alert(1)" },
+        { ...paper, doi: "another", url: "https://private@example.org/paper" },
       ],
     },
   });
   page();
-  await screen.findByRole("button", { name: "Find resources" });
-  await userEvent.click(screen.getByRole("button", { name: "Find resources" }));
-  await screen.findByText("CACHED RETRIEVAL");
-  expect(screen.getByText("Fixture channel")).toBeTruthy();
-  expect(screen.getByText(/1,200 views/)).toBeTruthy();
-  expect(
-    screen
-      .getByRole("link", { name: "Offline gravity video fixture" })
-      .getAttribute("href"),
-  ).toContain("watch?v=aaaaaaaaaaa");
-  expect(screen.getByText("Preprint / posted content")).toBeTruthy();
-  expect(screen.getByText("Fixture Author")).toBeTruthy();
-  expect(screen.getByText(/Source abstract fixture/)).toBeTruthy();
+  await screen.findByText("No results found.");
+  expect(within(researchCard()).queryAllByRole("link")).toHaveLength(0);
 });
-it("keeps failures recoverable without creating resources", async () => {
-  vi.mocked(post).mockRejectedValueOnce(
-    new Error("Resource request timed out"),
+it("handles response mismatches as retrieval errors", async () => {
+  vi.mocked(post).mockResolvedValue({ ...result, topic: "Another topic" });
+  page();
+  await screen.findByText(
+    "Research search is unavailable right now. Please try again.",
   );
-  page();
-  await screen.findByRole("button", { name: "Find resources" });
-  await userEvent.click(screen.getByRole("button", { name: "Find resources" }));
-  await screen.findByRole("alert");
-  expect(screen.queryByText("LIVE RETRIEVAL")).toBeNull();
-  await userEvent.click(screen.getByRole("button", { name: "Find resources" }));
-  await screen.findByText("LIVE RETRIEVAL");
-  expect(post).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText("No results found.")).toBeNull();
 });
-it("clears old topic results when selecting another topic", async () => {
-  page();
-  await screen.findByRole("button", { name: "Find resources" });
-  await userEvent.click(screen.getByRole("button", { name: "Find resources" }));
-  await screen.findByText("LIVE RETRIEVAL");
-  await userEvent.click(screen.getByRole("button", { name: /Velocity/ }));
-  await screen.findByRole("heading", { name: "Velocity" });
-  expect(screen.queryByText("LIVE RETRIEVAL")).toBeNull();
-  expect(
-    screen.getByRole("link", { name: "Search Crossref" }).getAttribute("href"),
-  ).toContain("Velocity");
-});
-it("handles empty documents, no topics, and invalid linked topics", async () => {
+it("does not search when documents or valid topics are absent", async () => {
   const first = page("/discover", []);
   expect(
     screen.getByRole("link", { name: "Open document library" }),
@@ -185,6 +288,16 @@ it("handles empty documents, no topics, and invalid linked topics", async () => 
     "Choose a topic from this document to discover relevant resources.",
   );
   expect(post).not.toHaveBeenCalled();
+  expect(screen.queryByRole("link", { name: "Search YouTube" })).toBeNull();
+});
+it("uses a concise topic-loading error and supports reloading without leaking service details", async () => {
+  vi.mocked(api).mockRejectedValueOnce(new Error("Internal provider setup details"));
+  page();
+  await screen.findByText("Could not load topics. Please try again.");
+  expect(screen.queryByText("Internal provider setup details")).toBeNull();
+  expect(post).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "Reload topics" }));
+  await screen.findByText("No results found.");
 });
 it("links each concept to its exact document/topic in Discover", async () => {
   vi.mocked(api).mockImplementation(

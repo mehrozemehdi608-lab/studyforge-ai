@@ -38,6 +38,25 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   vi.resetAllMocks();
+  vi.mocked(post).mockResolvedValue({
+    document_id: 1,
+    topic: "Gravity",
+    reason: "",
+    research: {
+      items: [],
+      status: "disabled",
+      notice: "",
+      search_url: "",
+      fetched_at: null,
+    },
+    youtube: {
+      items: [],
+      status: "disabled",
+      notice: "",
+      search_url: "",
+      fetched_at: null,
+    },
+  });
   vi.mocked(api).mockImplementation(async <T,>(path: string): Promise<T> => {
     if (path === "/documents") return docs as T;
     if (path === "/analytics") return stats as T;
@@ -99,30 +118,45 @@ it("rejects an oversized public PDF before sending its contents", async () => {
   app();
   await screen.findByRole("region", { name: "Public sample preview" });
   const input = screen.getAllByLabelText("Upload PDF notes")[0];
-  const file = new File([new Uint8Array(4 * 1024 * 1024 + 1)], "large.pdf", { type: "application/pdf" });
+  const file = new File([new Uint8Array(4 * 1024 * 1024 + 1)], "large.pdf", {
+    type: "application/pdf",
+  });
   await userEvent.upload(input, file);
   await screen.findByText(/PDF exceeds the 4 MB limit/);
-  expect(vi.mocked(api).mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+  expect(
+    vi.mocked(api).mock.calls.filter(([, init]) => init?.method === "POST"),
+  ).toHaveLength(0);
 });
 
 it.each([2 * 1024 * 1024 + 1, 4 * 1024 * 1024 - 1, 4 * 1024 * 1024])(
   "accepts a public PDF of %i bytes and sends it as multipart FormData",
   async (size) => {
     const normal = vi.mocked(api).getMockImplementation()!;
-    vi.mocked(api).mockImplementation(async <T,>(path: string, init?: RequestInit) => {
-      if (path === "/settings")
-        return { provider: "MOCK", status: "Ready", public_demo: true } as T;
-      if (path === "/documents" && init?.method === "POST")
-        return { ...docs[0], id: 2, title: "boundary.pdf", demo: false } as T;
-      return (await normal(path, init)) as T;
-    });
+    vi.mocked(api).mockImplementation(
+      async <T,>(path: string, init?: RequestInit) => {
+        if (path === "/settings")
+          return { provider: "MOCK", status: "Ready", public_demo: true } as T;
+        if (path === "/documents" && init?.method === "POST")
+          return { ...docs[0], id: 2, title: "boundary.pdf", demo: false } as T;
+        return (await normal(path, init)) as T;
+      },
+    );
     app();
-    const notice = await screen.findByRole("region", { name: "Public sample preview" });
+    const notice = await screen.findByRole("region", {
+      name: "Public sample preview",
+    });
     expect(notice.textContent).toContain("4 MB, 20 pages, 100,000 characters");
-    const file = new File([new Uint8Array(size)], "boundary.pdf", { type: "application/pdf" });
-    await userEvent.upload(screen.getAllByLabelText("Upload PDF notes")[0], file);
+    const file = new File([new Uint8Array(size)], "boundary.pdf", {
+      type: "application/pdf",
+    });
+    await userEvent.upload(
+      screen.getAllByLabelText("Upload PDF notes")[0],
+      file,
+    );
     await screen.findByText(/Uploaded boundary.pdf/);
-    const calls = vi.mocked(api).mock.calls.filter(([, init]) => init?.method === "POST");
+    const calls = vi
+      .mocked(api)
+      .mock.calls.filter(([, init]) => init?.method === "POST");
     expect(calls).toHaveLength(1);
     const request = calls[0][1]!;
     expect(request.body).toBeInstanceOf(FormData);
@@ -143,9 +177,13 @@ it("confirms visitor-only sample reset and refreshes its actual statistics", asy
   await screen.findByRole("region", { name: "Public sample preview" });
   await userEvent.click(screen.getByRole("link", { name: "Settings" }));
   await screen.findByText(/Reset affects only this visitor/);
-  await userEvent.click(screen.getByRole("button", { name: "Reset demo progress" }));
+  await userEvent.click(
+    screen.getByRole("button", { name: "Reset demo progress" }),
+  );
   expect(post).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole("button", { name: "Confirm reset demo progress" }));
+  await userEvent.click(
+    screen.getByRole("button", { name: "Confirm reset demo progress" }),
+  );
   await screen.findByText(/Reset 1 demo quiz records/);
   expect(post).toHaveBeenCalledWith("/demo/reset", { confirm: true });
 });
@@ -183,7 +221,15 @@ it("walks all seven steps, goes back, and never submits or resets study data", a
   expect(
     screen.queryByRole("region", { name: "Guided walkthrough" }),
   ).toBeNull();
-  expect(post).not.toHaveBeenCalled();
+  expect(
+    vi
+      .mocked(post)
+      .mock.calls.every(
+        ([path, body]) =>
+          path === "/discover/search" &&
+          (body as { demo?: boolean }).demo === true,
+      ),
+  ).toBe(true);
   expect(screen.getByRole("region", { name: "Demo mode" })).toBeTruthy();
 });
 it("starts and exits demo without touching quiz records", async () => {
@@ -198,7 +244,7 @@ it("starts and exits demo without touching quiz records", async () => {
   expect(sessionStorage.getItem("studyforge.demo")).toBe("false");
   expect(post).not.toHaveBeenCalled();
 });
-it("uses an explicit backend-enforced demo resource request", async () => {
+it("uses a backend-enforced demo flag for automatic topic research", async () => {
   vi.mocked(post).mockResolvedValue({
     document_id: 1,
     topic: "Gravity",
@@ -225,8 +271,6 @@ it("uses an explicit backend-enforced demo resource request", async () => {
       </DemoContext.Provider>
     </MemoryRouter>,
   );
-  await screen.findByRole("button", { name: "Find resources" });
-  await userEvent.click(screen.getByRole("button", { name: "Find resources" }));
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith("/discover/search", {
       document_id: 1,
@@ -234,7 +278,7 @@ it("uses an explicit backend-enforced demo resource request", async () => {
       demo: true,
     }),
   );
-  expect(screen.getByText(/DEMO MODE · Search links only/)).toBeTruthy();
+  expect(screen.getByText(/DEMO MODE · Explore sample notes/)).toBeTruthy();
 });
 it("navigates original source pages and preserves topic-specific study links", async () => {
   render(
@@ -327,9 +371,7 @@ it("labels temporary visitor isolation and permits uploads and visitor-only rese
   expect(screen.getByText("Temporary visitor progress")).toBeTruthy();
   for (const input of screen.getAllByLabelText("Upload PDF notes"))
     expect((input as HTMLInputElement).disabled).toBe(false);
-  await userEvent.click(
-    screen.getByRole("link", { name: "Settings" }),
-  );
+  await userEvent.click(screen.getByRole("link", { name: "Settings" }));
   await waitFor(() =>
     expect(
       (
