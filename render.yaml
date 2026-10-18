@@ -1,0 +1,29 @@
+# Prepared template only. Creating/syncing this service requires user approval.
+services:
+  - type: web
+    name: studyforge-sample-preview
+    runtime: python
+    plan: free
+    autoDeployTrigger: "off"
+    buildCommand: pip install -r backend/requirements.lock.txt && npm ci --prefix frontend && npm run build --prefix frontend
+    startCommand: cd backend && python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.9
+      - key: NODE_VERSION
+        value: "24"
+      - key: PUBLIC_DEMO
+        value: "true"
+      - key: FRONTEND_DIST
+        value: ../frontend/dist
+      - key: DATABASE_URL
+        value: sqlite:////tmp/studyforge-public-preview.db
+      - key: AI_PROVIDER
+        value: mock
+      - key: NEBIUS_INFERENCE_ENABLED
+        value: "false"
+      - key: DISCOVER_YOUTUBE_ENABLED
+        value: "false"
+      - key: DISCOVER_RESEARCH_ENABLED
+        value: "false"
