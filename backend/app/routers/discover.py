@@ -9,12 +9,13 @@ from ..services.material import material
 from ..services.discover import DiscoverService, purge_expired, links
 from .api import document
 from ..hosting import public_preview
+from ..services.public_demo import quizzes_query
 
 router = APIRouter(prefix='/api/discover', tags=['Discover'])
 
 
 def topic_choices(doc, db):
-    rows, _ = performance(db.scalars(select(Quiz).where(Quiz.document_id == doc.id)).all())
+    rows, _ = performance(db.scalars(quizzes_query(db).where(Quiz.document_id == doc.id)).all())
     scores = {normalized(r['topic']): r for r in rows}
     notice = ''
     try:
@@ -53,7 +54,7 @@ def search(body: DiscoverRequest, db: Session = Depends(get_db)):
     chosen = next((t for t in choices if normalized(t['topic']) == normalized(body.topic)), None)
     if not chosen:
         raise HTTPException(422, 'Choose an extracted or previously attempted topic from this document.')
-    if body.demo or public_preview():
+    if body.demo and not public_preview():
         fallback = links(chosen['topic'])
         def offline(name):
             return dict(items=[], status='disabled', notice='DEMO MODE: External API lookup is off. These are topic search links, not retrieved recommendations.', search_url=fallback[name], fetched_at=None)
@@ -61,5 +62,5 @@ def search(body: DiscoverRequest, db: Session = Depends(get_db)):
     purge_expired(db)
     service = DiscoverService()
     return dict(document_id=doc.id, topic=chosen['topic'], reason=chosen['reason'],
-                youtube=service.section('youtube', chosen['topic'], db),
+                youtube=(dict(items=[], status='setup', notice='Public demo uses YouTube search links; no API key or invented video metadata.', search_url=links(chosen['topic'])['youtube'], fetched_at=None) if public_preview() else service.section('youtube', chosen['topic'], db)),
                 research=service.section('research', chosen['topic'], db))

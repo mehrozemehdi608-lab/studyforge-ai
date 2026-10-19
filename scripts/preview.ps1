@@ -8,19 +8,19 @@ npm run build --prefix (Join-Path $previewRoot 'frontend')
 if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' }
 $previewData = Join-Path $previewRoot '.audit'
 New-Item -ItemType Directory -Force -Path $previewData | Out-Null
-$previewDatabase = (Join-Path $previewData 'public-preview.db').Replace('\','/')
+$previewDatabase = (Join-Path $previewData 'visitor-preview.db').Replace('\','/')
 $previewValues = @{
- PUBLIC_DEMO='true'; AI_PROVIDER='mock'; NEBIUS_INFERENCE_ENABLED='false';
+ PUBLIC_DEMO='true'; PUBLIC_COOKIE_SECURE='false'; AI_PROVIDER='mock'; NEBIUS_INFERENCE_ENABLED='false';
  DISCOVER_YOUTUBE_ENABLED='false'; DISCOVER_RESEARCH_ENABLED='false';
- DATABASE_URL="sqlite:///$previewDatabase"; FRONTEND_DIST=(Join-Path $previewRoot 'frontend/dist')
+ DATABASE_URL="sqlite:///$previewDatabase"
 }
 $previousValues = @{}
 foreach ($previewKey in $previewValues.Keys) { $previousValues[$previewKey] = [Environment]::GetEnvironmentVariable($previewKey, 'Process') }
 Push-Location (Join-Path $previewRoot 'backend')
 try {
  foreach ($previewKey in $previewValues.Keys) { [Environment]::SetEnvironmentVariable($previewKey, $previewValues[$previewKey], 'Process') }
- Write-Host "Sample preview: http://127.0.0.1:$Port (shared disposable data, uploads/live APIs off). Ctrl+C stops it."
- & $previewPython -m uvicorn app.main:app --host 127.0.0.1 --port $Port --workers 1
+ Write-Host "Sample preview: http://127.0.0.1:$Port (visitor-isolated temporary uploads; inference/resource APIs off). Ctrl+C stops it."
+ & $previewPython -m uvicorn app.vercel:app --host 127.0.0.1 --port $Port --workers 1
 } finally {
  Pop-Location
  foreach ($previewKey in $previewValues.Keys) { [Environment]::SetEnvironmentVariable($previewKey, $previousValues[$previewKey], 'Process') }

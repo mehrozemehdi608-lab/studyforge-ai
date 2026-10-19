@@ -27,7 +27,7 @@ Status: local MOCK demonstration. Real NVIDIA Nemotron / Nebius inference is **P
 
 ## Reliable recovery
 
-For a public URL, use only the restricted sample preview described in [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md), after approval. It has shared temporary history, disables personal uploads and reset, and never calls inference or resource APIs. In the script's upload segment, explain that private PDFs are supported in the local app and use bundled notes in the public preview. Rehearse the complete private upload/reset flow locally; never expose the personal database. See [SUBMISSION_GUIDE.md](SUBMISSION_GUIDE.md) for screenshots, video, and publication preparation.
+For a public URL, follow the visitor-isolated Vercel plan in [VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md), after approval and real preview verification. Upload only nonsensitive temporary notes within the public limits. Crossref is optional and YouTube uses search links. Never expose the personal database. See [SUBMISSION_GUIDE.md](SUBMISSION_GUIDE.md) for screenshots, video, and publication preparation.
 
 - No internet: stay in demo mode; documents, concepts, quizzes, history, analytics, and the roadmap work locally. Search links need internet only if opened.
 - No weak topics: point to existing lifetime/recent performance, then explain that an intentional incorrect answer may be offset by earlier attempts. Never fabricate or manually edit results to force a narrative.
@@ -40,3 +40,9 @@ For a public URL, use only the restricted sample preview described in [DEPLOYMEN
 ## Claims to avoid
 
 Do not claim live NVIDIA/Nebius inference, AI-generated demo quizzes, factual verification of research findings, guaranteed resource quality, peer review of all indexed works, OCR, original-PDF rendering, or a public production deployment. The configured future provider, mocked HTTP tests, and live model verification are distinct milestones.
+
+## Current Vercel demonstration plan
+
+The selected hosted target is Vercel Hobby with a dedicated shared free PostgreSQL database, pending approval and actual preview verification. Do not use the earlier Render/sample-only restrictions above as current instructions. The updated public demo supports visitor-isolated temporary PDFs and progress. Show the one-hour expiry notice, use a nonsensitive text PDF under 2 MiB/20 pages/100,000 characters, and show source excerpts and a genuine submitted attempt. Reset clears only this visitor's sample quizzes, preserving uploaded attempts until expiry.
+
+In public mode Discover can query Crossref when enabled and available; use the actual live/cached/error label and explain that only the topic is sent. YouTube uses search links without invented video metadata. In a no-network rehearsal, disable Crossref and demonstrate the honest fallback. MOCK is deterministic and Nebius inference is disabled. The public preview must be tested in separate browser profiles before recording; no real Vercel success or NVIDIA inference may be claimed before verification. Record the supplied three-minute flow only after the final revision is checked, keeping keys/DSNs/private windows out of frames and audio. No recording or upload has been performed by this preparation task.

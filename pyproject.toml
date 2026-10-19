@@ -1,0 +1,21 @@
+[project]
+name = "studyforge-ai"
+version = "1.0.0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "fastapi==0.143.3",
+  "uvicorn==0.54.0",
+  "SQLAlchemy==2.1.4",
+  "pymupdf==1.28.2",
+  "python-multipart==0.0.32",
+  "python-dotenv==1.2.4",
+  "httpx==0.28.1",
+  "psycopg[binary]==3.3.6",
+]
+
+[tool.vercel]
+entrypoint = "backend.app.vercel:app"
+
+[tool.vercel.fastapi.static]
+cdn = true
+exclude = false

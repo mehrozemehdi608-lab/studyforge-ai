@@ -1,51 +1,45 @@
-# Deployment guide
+# Deployment guide — Vercel target
 
-Nothing has been deployed, no hosting account has been registered, and no paid resource has been created. Repository publication, service registration, and deployment need the owner's approval first.
+The owner selected Vercel, replacing the earlier Render plan. No Vercel/Neon account, deployment, API credential, or external database has been created. GitHub remains private. No APK is involved.
 
-## Recommended strategy
+## Recommended architecture
 
-Use the local application plus a recorded three-minute demo for the reliable demonstration with persistent SQLite. If a public URL is required, use **one Render Free Python web service serving both the built React frontend and FastAPI**, in the restricted public sample-preview mode. This avoids a second host and cross-origin credentials/CORS problems. It is a disposable demonstration, not permanent student storage or a multi-user production service.
+One Vercel Hobby project runs the existing FastAPI application through the native Python runtime. The React/Vite build is served on the same origin through FastAPI's documented frontend/CDN integration. Relative `/api` requests remain unchanged; no broad CORS configuration or second frontend host is needed.
 
-Render currently documents free web services with idle spin-down after 15 minutes, cold starts, usage limits, and an ephemeral filesystem. Persistent disks require a paid service. SQLite history can disappear on restart/redeploy/spin-down; do not promise permanent storage. Verify current plan availability in the dashboard before approving anything. Stop if the provider requests a paid plan, billing commitment, or credit card; the local demo remains the no-account fallback. [Official free-service limits](https://render.com/docs/free), [disk limitations](https://render.com/docs/disks).
+**Vercel Hobby alone cannot reliably provide this application's uploaded-document/session/history persistence.** A `/tmp` SQLite file is private to a function instance, ephemeral, and not shared across scale-out. This app deliberately refuses SQLite when VERCEL is set. It does not silently substitute mock history or disable uploads.
 
-A free static frontend host alone cannot run the Python API or preserve SQLite. GitHub Pages is therefore not a complete application deployment. Splitting frontend/backend adds CORS and API routing configuration without solving persistence. Hugging Face/other offers can change and are not assumed to provide permanent free storage. A tunnel exposes the running local machine and is not recommended for the personal database or as permanent hosting; no tunnel has been started.
+The smallest prepared alternative is **a dedicated Neon Free PostgreSQL database**, shared by function instances. It needs a separate free account and a server-side DATABASE_URL, but no Nebius key or paid database. Account creation, current free-tier terms, quotas, and the actual PostgreSQL deployment require approval and live verification. Do not connect the personal local database or a production student database. If no external database is approved, keep the complete application local; this Vercel configuration is not ready to deploy with all features.
 
-## What is prepared
+See [VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md) for exact settings and verification steps. The existing Render template is historical, not the selected deployment plan.
 
-- `render.yaml`: explicit `plan: free`, one native Python service, no disk/database/add-on, auto-deploy off, health check `/api/health`, MOCK, inference off, external resource APIs off, separate `/tmp/studyforge-public-preview.db`, and built frontend serving.
-- `FRONTEND_DIST`: opt-in static production bundle serving with SPA deep links; unknown API paths and missing assets remain 404. Only files within this directory can be served. Do not point it at the project root or a personal directory.
-- `PUBLIC_DEMO=true`: shared temporary sample preview. Uploads, progress reset, inference preparation, and resource API calls are blocked server-side. Curated sample quizzes, explanations, analytics, roadmap, source text, tour, and search links work. The UI explains shared progress and disables upload/reset controls.
-- Preview startup requires MOCK/inference off, an explicit separate SQLite file, and refuses a database containing uploaded documents. It never deletes rejected data. Do not copy personal databases or history into a public service.
-- Basic global write throttling (30 API writes/minute/process) and a quiz-session cap around 1,000 constrain casual abuse. These are not authentication, per-visitor isolation, distributed rate limiting, or a security certification. Anonymous quiz history/answers are shared and may be inspected by other visitors. Use only nonsensitive sample data.
-- `.github/workflows/checks.yml`: test/build/release-scan checks for a future repository; it has not run on GitHub yet.
+## Temporary visitor data
 
-## Rehearse production serving locally (no account)
+Public demo mode uses a random 256-bit opaque cookie, stored only as a SHA-256 hash on the server. HTTPS cookies are Secure, HttpOnly, SameSite=Strict, Path=/ with a one-hour maximum lifetime. There are no paid authentication services. A lost/stolen cookie is a lost/stolen anonymous capability; this is not an account recovery system.
 
-From the project root run `.\scripts\preview.ps1`. The helper builds the frontend, uses a separate `.audit/public-preview.db`, sets safe preview variables for this process, and serves on `http://127.0.0.1:8002`. Your normal app on 5173/8000 remains separate. Ctrl+C ends the preview and restores shell environment settings. Local preview data remains in that separate file, unlike ephemeral cloud storage; the helper never deletes it. Do not use it for personal uploads, which are disabled.
+Documents and quizzes have separate server-side ownership records. Every public document list, source/concept lookup, quiz lookup/submission, adaptive calculation, analytics/history, Discover topic selection, and sample reset is scoped to the current visitor. Only the original nonsensitive bundled sample notes are shared. Reset retires only the current visitor's sample quizzes; uploaded notes/results remain until expiry.
 
-Alternatively build with `npm run build --prefix frontend`, then run from `backend/` with `FRONTEND_DIST=../frontend/dist` and Uvicorn on localhost. `PUBLIC_DEMO=false` preserves the complete private local workflow including uploads/reset, but that mode must not be exposed to untrusted visitors. It has no authentication or user isolation.
+The session expires one hour after creation, without sliding renewal. Expired data is inaccessible when the next request resolves the session. Cleanup removes expired owned rows opportunistically on requests; local rehearsal also has a periodic cleanup task. Vercel does not rely on background timers, shutdown hooks, or cron for authorization. If no traffic arrives, physical deletion waits for the next request; backups/provider retention are separate from application TTL. Session state is shared in PostgreSQL, not in process memory.
 
-## Render steps — only after explicit approval
+## Resource limits
 
-1. Approve the repository owner/name/visibility and license decision. Publish only the reviewed source manifest; never publish `.env`, databases, PDFs, backups, runtimes, or dependency/build folders.
-2. Approve creating a free Render account/service. Connecting GitHub permissions and service terms require the owner's review. If no free option is available without payment, stop.
-3. Connect the approved repository and import `render.yaml`, or create a Python Web Service with the same settings. Keep the repository root as root directory. Check **Free** explicitly; no persistent disk, managed database, GPU, add-on, or paid plan is needed. Do not create a second service for the frontend.
-4. Review the exact commands: build `pip install -r backend/requirements.lock.txt && npm ci --prefix frontend && npm run build --prefix frontend`; start `cd backend && python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1`. The host provides PORT; the repository does not hardcode a public address.
-5. Confirm environment values: `PYTHON_VERSION=3.13.9`, `NODE_VERSION=24`, `AI_PROVIDER=mock`, `NEBIUS_INFERENCE_ENABLED=false`, `PUBLIC_DEMO=true`, `FRONTEND_DIST=../frontend/dist`, `DATABASE_URL=sqlite:////tmp/studyforge-public-preview.db`, both `DISCOVER_*_ENABLED=false`. Do not add keys or copy the local `.env`.
-6. Review the preview limitations and source package one final time, then approve the first deployment. `autoDeployTrigger: off` prevents subsequent automatic deploys; it does not stop initial service creation from deploying. Do not import the blueprint as an experiment without deployment approval.
-7. Wait for the build and health check. Cloud execution has not been tested during this task; a successful local build does not guarantee hosting compatibility. Review build/runtime versions or native wheel issues if they arise, without switching to paid resources.
-8. Use the actual URL assigned by Render; no project URL is invented here. Check `/api/health`, the overview, source-page and quiz deep-link refreshes, a completed sample quiz, analytics, guided tour, and Discover search links. Confirm upload/reset buttons and corresponding API requests are blocked. Confirm there are no keys or personal files in browser responses/source.
-9. Mark the public site as a shared, temporary demo. Open it before judging to allow cold-start time, but do not use automated keep-alive tricks. Keep a local recording available if hosting is asleep/unavailable.
-10. After the event, delete the service only when the owner authorizes it. No demo history on free ephemeral storage should be treated as a backup.
+- Public uploads: text-based PDFs, 2 MiB, 20 pages, 100,000 extracted characters. No original PDF binary is retained after parsing. Local mode retains its existing 10 MiB/200-page/2-million-character limits.
+- Multipart/request envelope is bounded before parsing (2 MiB + 64 KiB for upload; 32 KiB for other mutations). Body reading times out after 15 seconds.
+- PDF extraction uses a disposable process with a 10-second wall timeout; Linux adds a five-second CPU and 256 MiB address-space limit. Windows enforces the wall timeout. One parser runs per instance; a database-backed lease serializes public mutations across instances.
+- A 45-second expiring database lease bounds concurrent public writes and recovers after a terminated function. Thirty public mutations per fixed minute globally; excess requests receive 429/Retry-After. Busy requests receive 503. This intentionally favors a small teacher/judge demonstration over high concurrency.
+- Up to 200 live sessions, three uploaded documents and 50 quiz records per visitor; at most 100 total documents (including sample) and 1,000 quiz records. Retired quiz IDs count until expiry.
+- 24 MiB logical stored document/quiz/cache payload budget, 100 retained metadata-cache entries. Local disposable SQLite is additionally capped at 32 MiB. PostgreSQL allocation, indexes, dead tuples, and provider backups are not included in the logical budget; monitor the provider's free quota. No paid persistent disk or object store is configured.
+- Cross-site browser mutation requests are rejected; API responses are no-store and sanitize storage/memory failures. Schema initialization and session creation use PostgreSQL transaction advisory locks for cross-instance races. The public write lease is persisted in the database; process-local locks are supplementary only.
 
-Blueprint syntax is based on the [official specification](https://render.com/docs/blueprint-spec). Verify it in the provider dashboard before creation; no provider-side validation or deployment occurred. Runtime configuration references: [Python](https://render.com/docs/python-version), [Node](https://render.com/docs/node-version).
+These are bounded demo protections, not a parser sandbox or a promise against determined denial of service. Use nonsensitive demonstration PDFs. Free function limits, database/network failures, cookie theft, shared computers, XSS introduced by future changes, and provider retention remain risks. Do not expose local-development mode publicly.
 
-## SQLite, uploads, CORS, and secrets
+## Discover and AI
 
-The local app stores extracted text and quiz results in SQLite, not original PDF binaries. The backup helper creates local study snapshots and excludes external resource-cache rows. Backups are private and ignored. Never upload the user's existing SQLite file to a public demo.
+Public mode permits optional Crossref lookups after Find resources, with cached typed metadata, outbound timeouts, and service error notices. Only the selected topic is sent; the UI states this. Public mode always uses YouTube search links, even if a key exists. Demo mode locally can still disable all external lookups. No references, video metadata, progress, or citations are fabricated.
 
-The browser always calls relative `/api` URLs. Vite development proxies requests; the production bundle is served by FastAPI on the same origin. No broad CORS middleware or frontend API key is needed. If a future split deployment is chosen, explicitly design the API base URL, allow only exact trusted origins, and retest uploads/deep links/preflight. Do not add `*` CORS as a workaround or treat CORS as authentication.
+MOCK must be selected and NEBIUS_INFERENCE_ENABLED=false. Real inference remains pending approval, credits/model configuration, and successful testing. Source checks and mocked tests do not fulfill the hackathon's model requirement.
 
-PDF validation (10 MB/200 pages/2 million extracted characters) remains available locally. Public preview intentionally disables arbitrary PDF processing and private uploads rather than claiming parser isolation or per-user storage. A real public student product needs authentication, private per-user storage, upload isolation/resource controls, retention policy, and a suitable durable database. Those are separate future work, not hidden free-host guarantees.
+## Current evidence and remaining gates
 
-Keys stay server-side and out of Git/Vite/browser forms/logs. Public preview does not use them. Live Nebius/NVIDIA inference remains pending credits, exact model/account verification, and approval; it must not be enabled just to make a deployment pass. Scholarly and YouTube services have their own quotas, rights, and availability limits even outside preview mode.
+Local automated and browser evidence is recorded in AUDIT.md. Native entrypoint/CDN metadata, Python imports, SQL compilation, API/SPA routes, and the frontend production build can be checked locally. Real Vercel packaging, CDN promotion, Linux parser resource limits, Neon PostgreSQL behavior, proxy cookies, cold starts, and free quotas still need an approved preview deployment. No cloud success is claimed.
+
+Official references: [Vercel FastAPI](https://vercel.com/docs/frameworks/backend/fastapi), [Python runtime](https://vercel.com/docs/functions/runtimes/python), [function limits](https://vercel.com/docs/functions/limitations), [Hobby](https://vercel.com/docs/plans/hobby), [Neon Free plans](https://neon.com/docs/introduction/plans).

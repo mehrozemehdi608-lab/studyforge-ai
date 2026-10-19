@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-SKIP = {'node_modules', 'dist', '__pycache__', '.pytest_cache', '.venv', '.python', '.git', '.audit', 'backups'}
+SKIP = {'node_modules', 'dist', '__pycache__', '.pytest_cache', '.venv', '.python', '.git', '.audit', 'backups', '.vercel'}
 PATTERNS = [
     re.compile(r'AIza[0-9A-Za-z_-]{35}'),
     re.compile(r'\b(?:ghp_|gho_|ghs_)[A-Za-z0-9]{36}\b'),
@@ -39,15 +39,15 @@ def private_path(name):
 
 def candidates():
     paths = list(ROOT.glob('*.md'))
-    paths += [ROOT / name for name in ('.gitignore', '.gitattributes', 'render.yaml')]
+    paths += [ROOT / name for name in ('.gitignore', '.gitattributes', 'render.yaml', 'vercel.json', 'pyproject.toml', '.python-version', '.vercelignore')]
     for folder in ('backend/app', 'backend/tests', 'frontend/src', 'scripts', '.github', 'docs'):
         paths.extend((ROOT / folder).rglob('*'))
     for name in ('backend/.env.example', 'backend/requirements.txt', 'backend/requirements.lock.txt', 'backend/DEPENDENCIES.md',
                  'frontend/package.json', 'frontend/package-lock.json', 'frontend/tsconfig.json', 'frontend/vite.config.ts', 'frontend/index.html'):
         paths.append(ROOT / name)
-    allowed = {'.py', '.ps1', '.sh', '.tsx', '.ts', '.css', '.md', '.json', '.html', '.yml', '.yaml', '.txt', '.png', '.jpg', '.svg'}
+    allowed = {'.py', '.ps1', '.sh', '.tsx', '.ts', '.css', '.md', '.json', '.html', '.yml', '.yaml', '.toml', '.txt', '.png', '.jpg', '.svg'}
     return sorted({p for p in paths if p.is_file() and not private_path(p.relative_to(ROOT))
-                   and (p.suffix in allowed or p.name in {'.env.example', '.gitignore', '.gitattributes'})})
+                   and (p.suffix in allowed or p.name in {'.env.example', '.gitignore', '.gitattributes', '.python-version', '.vercelignore'})})
 
 
 def git(*args, cwd=ROOT):

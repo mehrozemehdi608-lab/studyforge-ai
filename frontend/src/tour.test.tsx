@@ -88,6 +88,41 @@ it("offers an optional welcome, respects Skip Tour, and can replay it", async ()
   );
   expect(post).not.toHaveBeenCalled();
 });
+
+it("rejects an oversized public PDF before sending its contents", async () => {
+  const normal = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async <T,>(path: string) =>
+    path === "/settings"
+      ? ({ provider: "MOCK", status: "Ready", public_demo: true } as T)
+      : ((await normal(path)) as T),
+  );
+  app();
+  await screen.findByRole("region", { name: "Public sample preview" });
+  const input = screen.getAllByLabelText("Upload PDF notes")[0];
+  const file = new File([new Uint8Array(2 * 1024 * 1024 + 1)], "large.pdf", { type: "application/pdf" });
+  await userEvent.upload(input, file);
+  await screen.findByText(/PDF exceeds the 2 MB limit/);
+  expect(vi.mocked(api).mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+});
+
+it("confirms visitor-only sample reset and refreshes its actual statistics", async () => {
+  const normal = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async <T,>(path: string) =>
+    path === "/settings"
+      ? ({ provider: "MOCK", status: "Ready", public_demo: true } as T)
+      : ((await normal(path)) as T),
+  );
+  vi.mocked(post).mockResolvedValue({ reset_quizzes: 1 });
+  app();
+  await screen.findByRole("region", { name: "Public sample preview" });
+  await userEvent.click(screen.getByRole("link", { name: "Settings" }));
+  await screen.findByText(/Reset affects only this visitor/);
+  await userEvent.click(screen.getByRole("button", { name: "Reset demo progress" }));
+  expect(post).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "Confirm reset demo progress" }));
+  await screen.findByText(/Reset 1 demo quiz records/);
+  expect(post).toHaveBeenCalledWith("/demo/reset", { confirm: true });
+});
 it("walks all seven steps, goes back, and never submits or resets study data", async () => {
   app();
   await screen.findByRole("button", { name: "Take a quick tour" });
@@ -253,7 +288,7 @@ it("closes mobile navigation with Escape and restores its toggle focus", async (
   expect(document.activeElement).toBe(toggle);
 });
 
-it("labels the public preview and disables uploads and shared-progress reset", async () => {
+it("labels temporary visitor isolation and permits uploads and visitor-only reset", async () => {
   const normal = vi.mocked(api).getMockImplementation()!;
   vi.mocked(api).mockImplementation(async <T,>(path: string) =>
     path === "/settings"
@@ -263,9 +298,9 @@ it("labels the public preview and disables uploads and shared-progress reset", a
   app();
   await screen.findByRole("region", { name: "Public sample preview" });
   expect(screen.queryByText("LOCAL & PRIVATE")).toBeNull();
-  expect(screen.getByText("Temporary shared progress")).toBeTruthy();
+  expect(screen.getByText("Temporary visitor progress")).toBeTruthy();
   for (const input of screen.getAllByLabelText("Upload PDF notes"))
-    expect((input as HTMLInputElement).disabled).toBe(true);
+    expect((input as HTMLInputElement).disabled).toBe(false);
   await userEvent.click(
     screen.getByRole("link", { name: "Settings" }),
   );
@@ -276,7 +311,7 @@ it("labels the public preview and disables uploads and shared-progress reset", a
           name: "Reset demo progress",
         }) as HTMLButtonElement
       ).disabled,
-    ).toBe(true),
+    ).toBe(false),
   );
   expect(post).not.toHaveBeenCalled();
 });

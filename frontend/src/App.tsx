@@ -161,10 +161,11 @@ function App() {
   const [publicPreview, setPublicPreview] = useState(false);
   async function refresh() {
     try {
-      const [d, a, s] = await Promise.all([
+      // Establish the server-managed cookie before parallel data requests.
+      const s = await api<{ provider: string; public_demo?: boolean }>("/settings");
+      const [d, a] = await Promise.all([
         api<Doc[]>("/documents"),
         api<Analytics>("/analytics"),
-        api<{ provider: string; public_demo?: boolean }>("/settings"),
       ]);
       setDocs(d);
       setStats(a);
@@ -197,8 +198,9 @@ function App() {
     try {
       if (!file.name.toLowerCase().endsWith(".pdf"))
         throw new Error("Choose a PDF file (.pdf).");
-      if (file.size > 10 * 1024 * 1024)
-        throw new Error("PDF exceeds the 10 MB limit.");
+      const maxMB = publicPreview ? 2 : 10;
+      if (file.size > maxMB * 1024 * 1024)
+        throw new Error(`PDF exceeds the ${maxMB} MB limit.`);
       const body = new FormData();
       body.append("file", file);
       const saved = await api<Doc>("/documents", { method: "POST", body });
@@ -214,11 +216,11 @@ function App() {
   }
   const uploader = (
     <label
-      className={"button primary " + (busy || publicPreview ? "disabled" : "")}
+      className={"button primary " + (busy ? "disabled" : "")}
     >
       <Plus size={17} />
-      {publicPreview
-        ? "Local uploads only"
+      {busy ? "Extracting…" : publicPreview
+        ? "Upload demo PDF"
         : busy
           ? "Extracting…"
           : "Upload notes"}
@@ -226,7 +228,7 @@ function App() {
         aria-label="Upload PDF notes"
         type="file"
         accept=".pdf,application/pdf"
-        disabled={busy || publicPreview}
+        disabled={busy}
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) void upload(f);
@@ -237,7 +239,7 @@ function App() {
   );
   return (
     <DemoContext.Provider
-      value={(demo || publicPreview) && providerName === "MOCK"}
+      value={demo && !publicPreview && providerName === "MOCK"}
     >
       <ProviderContext.Provider value={providerName}>
         <div className={tour ? "app tour-open" : "app"}>
@@ -296,13 +298,13 @@ function App() {
               </Link>
             </div>
             <div className="local">
-              <span className="status-dot" /> {publicPreview ? "Shared sample preview" : "Local workspace"}{" "}
+              <span className="status-dot" /> {publicPreview ? "Temporary visitor workspace" : "Local workspace"}{" "}
               <ShieldCheck size={15} />
             </div>
             <div className="profile">
               <span className="avatar">S</span>
               <div>
-                Student workspace<small>{publicPreview ? "Temporary shared progress" : "Personal learning space"}</small>
+                Student workspace<small>{publicPreview ? "Temporary visitor progress" : "Personal learning space"}</small>
               </div>
             </div>
           </aside>
@@ -349,15 +351,12 @@ function App() {
                   <div>
                     <span className="tag purple">PUBLIC SAMPLE PREVIEW</span>
                     <p>
-                      Temporary shared progress, visible to all visitors and
-                      lost on server restarts. Uploads, reset, inference, and
-                      resource APIs are disabled. Use the local app for personal
-                      notes.
+                      Your uploads and quiz progress belong to this browser session and expire after one hour, or sooner if hosting restarts. Text PDFs only: 2 MB, 20 pages, 100,000 characters; three uploads per visitor. Use nonsensitive demo notes. MOCK only; no Nebius inference.
                     </p>
                   </div>
                 </section>
               )}
-              {demo && providerName === "MOCK" && (
+              {demo && !publicPreview && providerName === "MOCK" && (
                 <section className="demo-banner" aria-label="Demo mode">
                   <div>
                     <span className="tag purple">DEMO MODE · MOCK</span>
@@ -690,7 +689,7 @@ function App() {
                             <Upload size={28} />
                             <h3>Bring your lecture notes to life</h3>
                             <p>
-                              Text-based PDFs · Up to 10 MB · Maximum 200 pages
+                              Text-based PDFs · Limits depend on local or public-demo mode
                             </p>
                             {uploader}
                           </div>
@@ -930,7 +929,7 @@ function App() {
                 </span>
                 <span className="footer-badge">
                   {publicPreview
-                    ? "SHARED SAMPLE PREVIEW"
+                    ? "TEMPORARY VISITOR DEMO"
                     : providerName === "MOCK"
                     ? "LOCAL & PRIVATE"
                     : providerName === "NEBIUS"
@@ -1762,9 +1761,9 @@ function SettingsPage({ onReset }: { onReset: () => Promise<void> }) {
         </p>
       </section>
       <section className="panel settings-card">
-        <h3>{settings?.public_demo ? "Shared preview & privacy" : "Local data & privacy"}</h3>
+        <h3>{settings?.public_demo ? "Temporary visitor data & privacy" : "Local data & privacy"}</h3>
         <p>
-          {settings?.public_demo ? "This preview contains bundled sample notes and shared quiz results in temporary server storage. Other visitors can see this progress. Personal uploads, reset, inference, and external resource APIs are disabled. This is a disposable demonstration without accounts, not a private study workspace." : <>Notes and quiz results are stored in local SQLite. PDF text is
+          {settings?.public_demo ? "This demo uses a server-managed browser session to isolate uploads and quiz progress. Data expires one hour after the session starts and may disappear sooner on hosting restart. Losing the session cookie loses access. Upload only nonsensitive demonstration notes. Optional Discover research lookup sends only your selected topic to Crossref, never the PDF text or quiz history. Nebius inference is disabled." : <>Notes and quiz results are stored in local SQLite. PDF text is
           rendered as plain text. In NEBIUS mode, explicit preparation sends the
           selected document text to the configured external provider. This
           single-user development app has no authentication; keep its servers
@@ -1796,8 +1795,7 @@ function SettingsPage({ onReset }: { onReset: () => Promise<void> }) {
         <h2>Reset sample quiz progress</h2>
         {settings?.public_demo && (
           <p>
-            Reset is disabled in this shared public preview. Local reset remains
-            available with confirmation.
+            Reset affects only this visitor’s sample quizzes. Uploaded notes and their results remain until session expiry.
           </p>
         )}
         <p>
@@ -1818,14 +1816,14 @@ function SettingsPage({ onReset }: { onReset: () => Promise<void> }) {
             <div className="button-row">
               <button
                 className="button secondary"
-                disabled={resetting || settings?.public_demo}
+                disabled={resetting}
                 onClick={() => setConfirm(false)}
               >
                 Cancel
               </button>
               <button
                 className="button primary"
-                disabled={resetting || settings?.public_demo}
+                disabled={resetting}
                 onClick={reset}
               >
                 {resetting ? "Resetting…" : "Confirm reset demo progress"}
@@ -1835,7 +1833,7 @@ function SettingsPage({ onReset }: { onReset: () => Promise<void> }) {
         ) : (
           <button
             className="button secondary"
-            disabled={settings?.public_demo}
+            disabled={resetting}
             onClick={() => setConfirm(true)}
           >
             Reset demo progress

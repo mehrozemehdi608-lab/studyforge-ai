@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "fastapi",
+  "buildCommand": "npm ci --prefix frontend && npm run build --prefix frontend",
+  "functions": {
+    "backend/app/vercel.py": {
+      "maxDuration": 60,
+      "excludeFiles": "{.git/**,.venv/**,.python/**,.npm-cache/**,.audit/**,backups/**,**/node_modules/**,**/__pycache__/**,**/.pytest_cache/**,backend/tests/**,**/*.db,**/*.db-*,**/*.sqlite*,**/*.pdf,**/*.PDF,**/.env,**/.env.*,**/*.log,frontend/src/**}"
+    }
+  }
+}

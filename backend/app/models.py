@@ -1,10 +1,30 @@
-from sqlalchemy import create_engine, String, Text, Boolean, ForeignKey, JSON
+from sqlalchemy import create_engine, String, Text, Boolean, ForeignKey, JSON as SQLJSON
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.pool import NullPool
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 from dotenv import load_dotenv
 import os
 load_dotenv()
 class Base(DeclarativeBase): pass
-engine = create_engine(os.getenv('DATABASE_URL', 'sqlite:///./studyforge.db'), connect_args={'check_same_thread': False})
+JSON = SQLJSON().with_variant(JSONB(), 'postgresql')
+database_url = os.getenv('DATABASE_URL', 'sqlite:///./studyforge.db')
+if database_url.startswith('postgres://'):
+    database_url = 'postgresql+psycopg://' + database_url[len('postgres://'):]
+elif database_url.startswith('postgresql://'):
+    database_url = 'postgresql+psycopg://' + database_url[len('postgresql://'):]
+if os.getenv('VERCEL') and not database_url.startswith('postgresql+psycopg://'):
+    raise RuntimeError('Vercel requires a dedicated shared PostgreSQL DATABASE_URL; local SQLite is never deployed.')
+engine = create_engine(database_url, **(
+    {'poolclass': NullPool, 'connect_args': {'connect_timeout': 5}}
+    if database_url.startswith('postgresql') else {'connect_args': {'check_same_thread': False}}))
+from sqlalchemy import event
+
+@event.listens_for(engine, 'checkout')
+def public_connection_limits(connection, record, proxy):
+    if engine.dialect.name == 'sqlite' and os.getenv('PUBLIC_DEMO', 'false').strip().lower() == 'true':
+        page_size = connection.execute('PRAGMA page_size').fetchone()[0]
+        connection.execute(f'PRAGMA max_page_count={32 * 1024**2 // page_size}')
+        connection.execute('PRAGMA busy_timeout=1000')
 SessionLocal = sessionmaker(engine)
 class Document(Base):
     __tablename__ = 'documents'
@@ -36,5 +56,28 @@ class ResourceCache(Base):
     payload: Mapped[dict] = mapped_column(JSON)
     fetched_at: Mapped[float] = mapped_column()
     expires_at: Mapped[float] = mapped_column()
+class VisitorSession(Base):
+    __tablename__ = 'visitor_sessions'
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[float] = mapped_column(index=True)
+
+class VisitorRecord(Base):
+    __tablename__ = 'visitor_records'
+    kind: Mapped[str] = mapped_column(String(10), primary_key=True)
+    record_id: Mapped[int] = mapped_column(primary_key=True)
+    owner: Mapped[str] = mapped_column(String(64), index=True)
+
+class DemoBudget(Base):
+    __tablename__ = 'demo_budget'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    lease_until: Mapped[float] = mapped_column(default=0)
+    lease_owner: Mapped[str] = mapped_column(String(64), default='')
+    window: Mapped[int] = mapped_column(default=0)
+    hits: Mapped[int] = mapped_column(default=0)
+
 def get_db():
-    with SessionLocal() as session: yield session
+    from .services.public_demo import current_visitor, transaction_limits
+    with SessionLocal() as session:
+        transaction_limits(session)
+        session.info['visitor'] = current_visitor.get()
+        yield session

@@ -9,6 +9,8 @@ from app.models import SessionLocal, Document, engine
 @pytest.fixture
 def public(monkeypatch):
     monkeypatch.setenv('PUBLIC_DEMO', 'true')
+    monkeypatch.setenv('PUBLIC_COOKIE_SECURE', 'false')
+    monkeypatch.setenv('DISCOVER_RESEARCH_ENABLED', 'false')
     monkeypatch.setenv('AI_PROVIDER', 'mock')
     monkeypatch.setenv('NEBIUS_INFERENCE_ENABLED', 'false')
     _writes.clear()
@@ -16,10 +18,10 @@ def public(monkeypatch):
     _writes.clear()
 
 
-def test_public_blocks_private_upload_reset_and_inference_but_preserves_practice(client,public):
+def test_public_allows_visitor_reset_and_blocks_inference(client,public):
     assert client.get('/api/settings').json()['public_demo'] is True
-    for path in ('/api/documents', '/api/demo/reset', '/api/documents/1/ai/prepare'):
-        assert client.post(path,json={'confirm':True}).status_code == 403
+    assert client.post('/api/documents/1/ai/prepare').status_code == 403
+    assert client.post('/api/demo/reset',json={'confirm':False}).status_code == 422
     quiz = client.post('/api/quizzes',json={'document_id':1,'count':1}).json()
     result = client.post(f"/api/quizzes/{quiz['id']}/submit",json={'answers':{quiz['questions'][0]['id']:0}})
     assert result.status_code == 200

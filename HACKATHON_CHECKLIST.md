@@ -69,3 +69,18 @@ No OCR, original-PDF file retention/layout viewer, chatbot, broad semantic fact 
 - [ ] Approve repository owner/name/visibility and licensing; publish only reviewed source.
 - [ ] Approve optional hosting account and deployment, then verify the actual cloud runtime and public URL.
 - [ ] Verify official organizer rules and eligibility; live NVIDIA/Nebius inference requirement remains unfulfilled until successfully tested.
+
+## Vercel preparation update — 18 October 2026
+
+- [x] Native Python 3.13/FastAPI entrypoint and same-origin Vite frontend prepared; no Render or APK deployment selected.
+- [x] Visitor-isolated temporary documents, quizzes, analytics, adaptive evidence, and sample reset; secure hashed-cookie sessions.
+- [x] Bounded uploads, disposable parser, expiry cleanup, and database-backed global write budget.
+- [x] Optional PostgreSQL support and free external database alternative documented; Vercel refuses scratch SQLite.
+- [x] GitHub repository verified private and personally owned; no visibility change or push performed during this phase.
+- [ ] Approve reviewed GitHub changes and a Vercel Hobby/Neon Free account/database/preview setup.
+- [ ] Verify live PostgreSQL, Linux parser controls, Vercel packaging/CDN/deep links, cookies, quota behavior, and two-browser isolation before public demonstration.
+- [ ] Confirm Hobby/noncommercial eligibility, official hackathon rules, licensing, and team/submission details.
+- [ ] Record the final three-minute video from the verified revision; no video has been recorded or uploaded in this phase.
+- [ ] NVIDIA/Nebius live inference remains PENDING. Mock HTTP tests do not fulfill the model requirement.
+
+Earlier verification/deployment notes above are historical. Use VERCEL_DEPLOYMENT.md and the newest AUDIT.md entry for current evidence and blockers.
