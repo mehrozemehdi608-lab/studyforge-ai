@@ -17,7 +17,8 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from .pdf_core import PUBLIC_MULTIPART_MAX_BYTES
 from ..models import (Document, Quiz, StudyMaterial, ResourceCache, VisitorRecord,
-                      VisitorSession, SessionLocal, DemoBudget)
+                      VisitorSession, SessionLocal, DemoBudget, AccountRecord)
+from ..auth_config import enabled as authenticated_mode
 
 current_visitor = ContextVar('studyforge_visitor', default=None)
 TTL = 3600
@@ -37,10 +38,15 @@ def transaction_limits(db):
 
 
 def public():
-    return os.getenv('PUBLIC_DEMO', 'false').strip().lower() == 'true'
+    return authenticated_mode() or os.getenv('PUBLIC_DEMO', 'false').strip().lower() == 'true'
 
 
 def ids(db, kind):
+    if authenticated_mode():
+        user_id = db.info.get('user_id')
+        if not user_id:
+            raise HTTPException(401, 'Please sign in to continue.')
+        return select(AccountRecord.record_id).where(AccountRecord.kind == kind, AccountRecord.user_id == user_id)
     owner = db.info.get('visitor')
     if public() and not owner:
         raise HTTPException(401, 'Visitor session unavailable. Reload this page.')
@@ -59,6 +65,15 @@ def quizzes_query(db):
 
 def register(db, kind, row):
     if public():
+        if authenticated_mode():
+            user_id = db.info.get('user_id')
+            if not user_id: raise HTTPException(401, 'Please sign in to continue.')
+            db.flush()
+            db.add(AccountRecord(kind=kind, record_id=row.id, user_id=user_id))
+            db.flush()
+            if storage_bytes(db) > 24 * 1024**2:
+                raise HTTPException(507, 'Workspace storage is full. Please contact the project owner.')
+            return
         owner = db.info.get('visitor')
         if not owner: raise HTTPException(401, 'Visitor session unavailable. Reload this page.')
         db.flush()
@@ -116,15 +131,29 @@ def capacity(db, kind):
     if not public(): return
     model, maximum, personal = (Document, MAX_DOCUMENTS, 3) if kind == 'document' else (Quiz, MAX_QUIZZES, 50)
     count = db.scalar(select(func.count()).select_from(model))
-    own = db.scalar(select(func.count()).select_from(VisitorRecord).where(
+    own = db.scalar(select(func.count()).select_from(AccountRecord).where(
+        AccountRecord.kind == kind, AccountRecord.user_id == db.info.get('user_id'))) if authenticated_mode() else db.scalar(
+        select(func.count()).select_from(VisitorRecord).where(
         VisitorRecord.kind == kind, VisitorRecord.owner == db.info.get('visitor')))
     if count >= maximum or own >= personal:
+        if authenticated_mode():
+            raise HTTPException(429, 'Workspace capacity reached (3 uploads and 50 quiz records per account). Use the sample notes or contact the project owner.')
         raise HTTPException(429, 'Temporary demo capacity reached. Use the sample notes or return after this session expires.')
 
 
 def cleanup(db, now=None, commit=True):
     if not public(): return
     now = time.time() if now is None else now
+    if authenticated_mode():
+        # Preserve legacy anonymous records during the opt-in migration. Account
+        # documents are independent of login-session lifetime, never TTL-deleted.
+        from .auth import expire_credentials
+        expire_credentials(db, now)
+        db.execute(delete(ResourceCache).where(ResourceCache.expires_at <= now))
+        keep = select(ResourceCache.key).order_by(ResourceCache.fetched_at.desc()).limit(100)
+        db.execute(delete(ResourceCache).where(ResourceCache.key.not_in(keep)))
+        if commit: db.commit()
+        return
     active = select(VisitorSession.token_hash).where(VisitorSession.expires_at > now)
     records = db.scalars(select(VisitorRecord).where(VisitorRecord.owner.not_in(active))).all()
     doc_ids = [r.record_id for r in records if r.kind == 'document']
@@ -191,7 +220,7 @@ class PublicDemoMiddleware:
             return await self.app(scope, receive, send)
         request = Request(scope)
         path, method = scope['path'], scope['method']
-        if path == '/api/health' or path.startswith('/assets/'):
+        if path == '/api/health' or path.startswith('/assets/') or path.startswith('/api/auth/'):
             return await self.app(scope, receive, send)
         async def error(status, detail):
             await JSONResponse({'detail': detail}, status_code=status,
@@ -232,8 +261,10 @@ class PublicDemoMiddleware:
                         return {'type':'http.request','body':bytes(body),'more_body':False}
                     return await original_receive()
                 receive = bounded_receive
-            owner, cookie = await asyncio.to_thread(resolve_session, request.headers.get('cookie', ''))
-            context = current_visitor.set(owner)
+            cookie = None
+            if not authenticated_mode():
+                owner, cookie = await asyncio.to_thread(resolve_session, request.headers.get('cookie', ''))
+                context = current_visitor.set(owner)
             async def response(message):
                 nonlocal started
                 if message['type'] == 'http.response.start':

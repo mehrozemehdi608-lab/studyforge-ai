@@ -1,5 +1,9 @@
 # Vercel deployment preparation
 
+## Optional Google login — prepared locally, not deployed
+
+The existing deployment stays anonymous until explicitly approved and configured. `AUTH_MODE=disabled` is the default. [GOOGLE_AUTH_SETUP.md](GOOGLE_AUTH_SETUP.md) documents the server-side OAuth/OIDC implementation, additive migration, exact callback URI, credentials, free preview testing, and safe rollout/rollback. The existing safety variables below stay in place. When Google login is enabled, account records outlive login expiry; the one-hour anonymous retention text below describes **disabled-auth mode only**. No existing anonymous records are automatically claimed; Google mode preserves them. No live Google sign-in or production migration has been verified.
+
 Prepared locally only. Do not click Deploy, create accounts, connect a database, or push changes until the owner approves. No Android APK, Render service, paid plan, or repository visibility change is required.
 
 ## Architecture and requirements

@@ -21,7 +21,8 @@ from sqlalchemy import event
 
 @event.listens_for(engine, 'checkout')
 def public_connection_limits(connection, record, proxy):
-    if engine.dialect.name == 'sqlite' and os.getenv('PUBLIC_DEMO', 'false').strip().lower() == 'true':
+    from .auth_config import enabled
+    if engine.dialect.name == 'sqlite' and (enabled() or os.getenv('PUBLIC_DEMO', 'false').strip().lower() == 'true'):
         page_size = connection.execute('PRAGMA page_size').fetchone()[0]
         connection.execute(f'PRAGMA max_page_count={32 * 1024**2 // page_size}')
         connection.execute('PRAGMA busy_timeout=1000')
@@ -75,9 +76,43 @@ class DemoBudget(Base):
     window: Mapped[int] = mapped_column(default=0)
     hits: Mapped[int] = mapped_column(default=0)
 
+class AccountUser(Base):
+    __tablename__ = 'account_users'
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    google_sub: Mapped[str] = mapped_column(String(255), unique=True)
+    display_name: Mapped[str] = mapped_column(String(200))
+    email: Mapped[str] = mapped_column(String(320))
+    picture_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    created_at: Mapped[str] = mapped_column(String)
+    last_login: Mapped[str] = mapped_column(String)
+
+class LoginSession(Base):
+    __tablename__ = 'login_sessions'
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey('account_users.id'), index=True)
+    csrf_secret: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[float] = mapped_column(index=True)
+
+class OAuthFlow(Base):
+    __tablename__ = 'oauth_flows'
+    state_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    browser_hash: Mapped[str] = mapped_column(String(64))
+    nonce: Mapped[str] = mapped_column(String(64))
+    verifier: Mapped[str] = mapped_column(String(128))
+    expires_at: Mapped[float] = mapped_column(index=True)
+
+class AccountRecord(Base):
+    __tablename__ = 'account_records'
+    kind: Mapped[str] = mapped_column(String(10), primary_key=True)
+    record_id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey('account_users.id'), index=True)
+
 def get_db():
     from .services.public_demo import current_visitor, transaction_limits
+    from .services.auth import current_identity
     with SessionLocal() as session:
         transaction_limits(session)
         session.info['visitor'] = current_visitor.get()
+        identity = current_identity.get()
+        session.info['user_id'] = identity['user']['id'] if identity else None
         yield session

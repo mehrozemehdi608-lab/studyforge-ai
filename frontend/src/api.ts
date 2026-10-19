@@ -56,8 +56,25 @@ export type Analytics = {
     reason: string;
   }[];
 };
+let csrfToken: string | null = null;
+export function setCsrfToken(value: string | null) {
+  csrfToken = value;
+}
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch("/api" + path, init);
+  let options = init;
+  if (
+    csrfToken &&
+    !["GET", "HEAD"].includes(init?.method?.toUpperCase() || "GET")
+  ) {
+    const headers = new Headers(init?.headers);
+    headers.set("X-CSRF-Token", csrfToken);
+    options = { ...init, headers, credentials: "same-origin" };
+  }
+  const response = await fetch("/api" + path, options);
+  if (response.status === 401 && csrfToken) {
+    setCsrfToken(null);
+    window.dispatchEvent(new Event("studyforge:session-expired"));
+  }
   if (!response.ok) {
     let message = "Request failed";
     try {

@@ -9,6 +9,9 @@ from sqlalchemy.orm import Session
 from .services.demo import DEMO_TITLE, DEMO_PAGES
 from .routers.api import router
 from .routers.discover import router as discover_router
+from .routers.auth import router as auth_router
+from .services.auth import AuthenticationMiddleware
+from .migrations import migrate_accounts
 from .services.discover import purge_expired
 from .hosting import install_frontend, preview_guard, validate_public_database
 from .services.public_demo import PublicDemoMiddleware, cleanup, configure_storage, _lock
@@ -29,6 +32,7 @@ async def lifespan(app):
             connection.exec_driver_sql("SET LOCAL lock_timeout = '1500ms'")
             connection.exec_driver_sql("SET LOCAL statement_timeout = '5s'")
             connection.exec_driver_sql('SELECT pg_advisory_xact_lock(739400)')
+        migrate_accounts(connection)
         Base.metadata.create_all(connection)
         db = Session(bind=connection)
         validate_public_database(engine, db, Document)
@@ -50,6 +54,8 @@ async def lifespan(app):
 app = FastAPI(title='StudyForge AI', version='1.0.0', lifespan=lifespan)
 app.include_router(router)
 app.include_router(discover_router)
+app.include_router(auth_router)
 app.middleware('http')(preview_guard)
 app.add_middleware(PublicDemoMiddleware)
+app.add_middleware(AuthenticationMiddleware)
 install_frontend(app)

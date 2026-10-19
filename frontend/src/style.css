@@ -2114,3 +2114,132 @@ button:disabled {
 .page-heading h1 {
   overflow-wrap: anywhere;
 }
+
+.login-screen {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(ellipse at 50% 10%, #35235d55, transparent 65%), #0c1020;
+}
+.login-card {
+  width: 100%;
+  max-width: 470px;
+  padding: 42px 36px;
+  border: 1px solid #ffffff12;
+  border-radius: 24px;
+  background: #14182be8;
+  box-shadow: 0 24px 80px #0003;
+  text-align: center;
+}
+.login-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 21px;
+  margin-bottom: 40px;
+  color: #b5a2f9;
+}
+.login-brand b {
+  color: #ddd8ef;
+}
+.login-card h1 {
+  font-size: clamp(25px, 5vw, 32px);
+  line-height: 1.2;
+  margin: 14px 0;
+}
+.login-subtitle {
+  color: #a9b0c7;
+  line-height: 1.65;
+  margin-bottom: 28px;
+}
+.login-card .google-login {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  text-decoration: none;
+}
+.google-letter {
+  font-weight: 800;
+  font-size: 18px;
+}
+.login-notice,
+.login-footnote {
+  color: #949db6;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.login-privacy {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: #b2b9cc;
+  line-height: 1.6;
+  font-size: 13px;
+  margin-top: 28px;
+  text-align: left;
+}
+.login-privacy svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.account-avatar {
+  flex-shrink: 0;
+  overflow: hidden;
+  background: #303749;
+  color: #e0e4ef;
+}
+.account-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.account-profile {
+  border-top: 1px solid #ffffff12;
+  padding-top: 16px;
+}
+.account-profile .profile {
+  padding: 0;
+  min-width: 0;
+}
+.account-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.account-name small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+}
+.account-signout {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0 0;
+  border: 0;
+  background: transparent;
+  color: #b5a2f9;
+  font-size: 12px;
+  cursor: pointer;
+}
+.account-error {
+  font-size: 12px;
+  color: #f5a9b0;
+}
+@media (max-width: 500px) {
+  .login-screen {
+    padding: 16px;
+  }
+  .login-card {
+    padding: 32px 24px;
+  }
+}

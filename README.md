@@ -14,8 +14,11 @@ A source-grounded adaptive study workspace for text-based lecture PDFs. Built lo
 - Seven-step optional tour, contextual concept/source/practice/resource links, keyboard navigation, and responsive navy/purple design.
 - Credential-free demo session that blocks external resource lookups without deleting study records.
 - Optional same-origin production serving and restricted, visitor-isolated temporary public demo.
+- Opt-in Google OIDC login and persistent account-owned study records; secure server-managed sessions, profile sidebar, and sign-out. Disabled by default; live Google verification is pending. See [Google setup and rollout](GOOGLE_AUTH_SETUP.md).
 
 ## Quick start on Windows PowerShell
+
+Google authentication is an optional, locally implemented feature awaiting credentials and approved preview testing. Leave `AUTH_MODE=disabled` for the existing credential-free app. It adds account tables without claiming/deleting anonymous study records. Login expiry does not delete account documents or quiz history; bounded hosted storage/upload quotas still apply. [Exact callback URIs, Vercel variables, Google Cloud steps, migration and rollback](GOOGLE_AUTH_SETUP.md).
 
 Use free Node.js 24 and standard CPython 3.13 (the tested runtime family), plus Git if you want repository checks. This workspace has a local runtime, but `.python/` and `.venv/` are not distributed. On a fresh machine, install Python/Node from their official sources first; use `py -3.13` or the actual interpreter path if Windows resolves `python` to a Store alias.
 

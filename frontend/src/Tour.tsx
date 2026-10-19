@@ -6,10 +6,12 @@ export default function Tour({
   documentId,
   onClose,
   publicPreview = false,
+  authenticated = false,
 }: {
   documentId?: number;
   onClose: () => void;
   publicPreview?: boolean;
+  authenticated?: boolean;
 }) {
   const [step, setStep] = useState(0);
   const navigate = useNavigate();
@@ -19,9 +21,11 @@ export default function Tour({
     {
       path: "/documents" + suffix,
       title: "Start with your lecture notes",
-      text: publicPreview
-        ? "Use the bundled notes or upload a nonsensitive text PDF (4 MB, 20 pages, 100,000 characters). Uploads and progress are isolated to your browser session and expire after one hour, or sooner on hosting restart."
-        : "Upload a text-based PDF using Upload notes, or use the bundled Foundations of machine learning notes. Scanned PDFs need OCR. Expand the source text to inspect the evidence.",
+      text: authenticated
+        ? "Use the bundled notes or upload a nonsensitive text PDF (4 MB, 20 pages, 100,000 characters). Your notes and progress are linked to your account and remain after signing out. Keep your original notes; demonstration storage is limited."
+        : publicPreview
+          ? "Use the bundled notes or upload a nonsensitive text PDF (4 MB, 20 pages, 100,000 characters). Uploads and progress are isolated to your browser session and expire after one hour, or sooner on hosting restart."
+          : "Upload a text-based PDF using Upload notes, or use the bundled Foundations of machine learning notes. Scanned PDFs need OCR. Expand the source text to inspect the evidence.",
     },
     {
       path: "/concepts" + suffix,

@@ -11,6 +11,8 @@ dependencies = [
   "python-dotenv==1.2.4",
   "httpx==0.28.1",
   "psycopg[binary]==3.3.6",
+  "Authlib==1.9.1",
+  "joserfc==1.7.5",
 ]
 
 [tool.vercel]

@@ -15,7 +15,8 @@ from .services.public_demo import _writes
 
 
 def public_preview():
-    return os.getenv('PUBLIC_DEMO', 'false').strip().lower() == 'true'
+    from .services.public_demo import public
+    return public()
 
 
 def validate_public_database(engine, db, Document):
@@ -35,11 +36,13 @@ def validate_public_database(engine, db, Document):
     primary = (ROOT / 'backend' / 'studyforge.db').resolve()
     if (url.get_backend_name() == 'sqlite' and Path(url.database).resolve() == primary) or not os.getenv('DATABASE_URL'):
         raise RuntimeError('PUBLIC_DEMO must use a separate disposable database, never the local study database.')
-    from .models import VisitorRecord, Quiz
-    owners = select(VisitorRecord.record_id).where(VisitorRecord.kind == 'document')
+    from .models import VisitorRecord, Quiz, AccountRecord
+    owners = select(VisitorRecord.record_id).where(VisitorRecord.kind == 'document').union(
+        select(AccountRecord.record_id).where(AccountRecord.kind == 'document'))
     if db.scalar(select(Document.id).where(Document.demo == False, Document.id.not_in(owners))) is not None:
         raise RuntimeError('PUBLIC_DEMO refused unowned uploaded documents. Use a new disposable file; existing data was not deleted.')
-    quiz_owners = select(VisitorRecord.record_id).where(VisitorRecord.kind == 'quiz')
+    quiz_owners = select(VisitorRecord.record_id).where(VisitorRecord.kind == 'quiz').union(
+        select(AccountRecord.record_id).where(AccountRecord.kind == 'quiz'))
     if db.scalar(select(Quiz.id).where(Quiz.id.not_in(quiz_owners))) is not None:
         raise RuntimeError('PUBLIC_DEMO refused existing private quiz history. Use a new disposable file; existing data was not deleted.')
 

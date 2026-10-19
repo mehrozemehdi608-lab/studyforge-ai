@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import Discover from "./Discover";
 import Tour from "./Tour";
+import { AccountProfile, Avatar, useAuth } from "./Auth";
 import Source from "./Source";
 import { DemoContext, readPreference, savePreference } from "./demo";
 import {
@@ -76,6 +77,7 @@ const nav = [
 ] as const;
 const ProviderContext = createContext("MOCK");
 function App() {
+  const { user } = useAuth();
   const [docs, setDocs] = useState<Doc[]>([]),
     [stats, setStats] = useState<Analytics | null>(null),
     [error, setError] = useState(""),
@@ -162,7 +164,9 @@ function App() {
   async function refresh() {
     try {
       // Establish the server-managed cookie before parallel data requests.
-      const s = await api<{ provider: string; public_demo?: boolean }>("/settings");
+      const s = await api<{ provider: string; public_demo?: boolean }>(
+        "/settings",
+      );
       const [d, a] = await Promise.all([
         api<Doc[]>("/documents"),
         api<Analytics>("/analytics"),
@@ -215,15 +219,15 @@ function App() {
     }
   }
   const uploader = (
-    <label
-      className={"button primary " + (busy ? "disabled" : "")}
-    >
+    <label className={"button primary " + (busy ? "disabled" : "")}>
       <Plus size={17} />
-      {busy ? "Extracting…" : publicPreview
-        ? "Upload demo PDF"
-        : busy
-          ? "Extracting…"
-          : "Upload notes"}
+      {busy
+        ? "Extracting…"
+        : publicPreview
+          ? "Upload demo PDF"
+          : busy
+            ? "Extracting…"
+            : "Upload notes"}
       <input
         aria-label="Upload PDF notes"
         type="file"
@@ -297,16 +301,30 @@ function App() {
                 Start a practice session <ArrowRight size={15} />
               </Link>
             </div>
-            <div className="local">
-              <span className="status-dot" /> {publicPreview ? "Temporary visitor workspace" : "Local workspace"}{" "}
-              <ShieldCheck size={15} />
-            </div>
-            <div className="profile">
-              <span className="avatar">S</span>
-              <div>
-                Student workspace<small>{publicPreview ? "Temporary visitor progress" : "Personal learning space"}</small>
-              </div>
-            </div>
+            {user ? (
+              <AccountProfile />
+            ) : (
+              <>
+                <div className="local">
+                  <span className="status-dot" />{" "}
+                  {publicPreview
+                    ? "Temporary visitor workspace"
+                    : "Local workspace"}{" "}
+                  <ShieldCheck size={15} />
+                </div>
+                <div className="profile">
+                  <span className="avatar">S</span>
+                  <div>
+                    Student workspace
+                    <small>
+                      {publicPreview
+                        ? "Temporary visitor progress"
+                        : "Personal learning space"}
+                    </small>
+                  </div>
+                </div>
+              </>
+            )}
           </aside>
           <div className="main">
             <header className="topbar">
@@ -340,10 +358,14 @@ function App() {
               <span className="provider">
                 <span className="status-dot" /> {providerName} PROVIDER
               </span>
-              <span className="avatar small">S</span>
+              {user ? (
+                <Avatar user={user} small />
+              ) : (
+                <span className="avatar small">S</span>
+              )}
             </header>
             <main id="main-content" ref={mainRef} tabIndex={-1}>
-              {publicPreview && (
+              {publicPreview && !user && (
                 <section
                   className="demo-banner"
                   aria-label="Public sample preview"
@@ -351,7 +373,27 @@ function App() {
                   <div>
                     <span className="tag purple">PUBLIC SAMPLE PREVIEW</span>
                     <p>
-                      Your uploads and quiz progress belong to this browser session and expire after one hour, or sooner if hosting restarts. Text PDFs only: 4 MB, 20 pages, 100,000 characters; three uploads per visitor. Use nonsensitive demo notes. MOCK only; no Nebius inference.
+                      Your uploads and quiz progress belong to this browser
+                      session and expire after one hour, or sooner if hosting
+                      restarts. Text PDFs only: 4 MB, 20 pages, 100,000
+                      characters; three uploads per visitor. Use nonsensitive
+                      demo notes. MOCK only; no Nebius inference.
+                    </p>
+                  </div>
+                </section>
+              )}
+              {publicPreview && user && (
+                <section
+                  className="demo-banner"
+                  aria-label="Your student workspace"
+                >
+                  <div>
+                    <span className="tag purple">YOUR WORKSPACE · MOCK</span>
+                    <p>
+                      Your notes and progress are linked to your account. Text
+                      PDFs: 4 MB, 20 pages, 100,000 characters; up to three
+                      uploads and 50 quiz records. Use nonsensitive notes.
+                      NVIDIA / Nebius inference remains disabled.
                     </p>
                   </div>
                 </section>
@@ -689,7 +731,8 @@ function App() {
                             <Upload size={28} />
                             <h3>Bring your lecture notes to life</h3>
                             <p>
-                              Text-based PDFs · Limits depend on local or public-demo mode
+                              Text-based PDFs · Limits depend on local or
+                              public-demo mode
                             </p>
                             {uploader}
                           </div>
@@ -928,13 +971,15 @@ function App() {
                   Built for focused learning. Powered by transparent rules.
                 </span>
                 <span className="footer-badge">
-                  {publicPreview
-                    ? "TEMPORARY VISITOR DEMO"
-                    : providerName === "MOCK"
-                    ? "LOCAL & PRIVATE"
-                    : providerName === "NEBIUS"
-                      ? "NEBIUS · OPT-IN INFERENCE"
-                      : "LOCAL WORKSPACE"}
+                  {user
+                    ? "PERSONAL WORKSPACE · MOCK"
+                    : publicPreview
+                      ? "TEMPORARY VISITOR DEMO"
+                      : providerName === "MOCK"
+                        ? "LOCAL & PRIVATE"
+                        : providerName === "NEBIUS"
+                          ? "NEBIUS · OPT-IN INFERENCE"
+                          : "LOCAL WORKSPACE"}
                 </span>
               </footer>
             </main>
@@ -944,6 +989,7 @@ function App() {
               documentId={demoDoc?.id}
               onClose={finishTour}
               publicPreview={publicPreview}
+              authenticated={!!user}
             />
           )}
         </div>
@@ -1692,6 +1738,7 @@ function QuizPage({
 }
 
 function SettingsPage({ onReset }: { onReset: () => Promise<void> }) {
+  const { user } = useAuth();
   const [settings, setSettings] = useState<{
     public_demo?: boolean;
   } | null>(null);
@@ -1741,7 +1788,7 @@ function SettingsPage({ onReset }: { onReset: () => Promise<void> }) {
       <section className="panel settings-card">
         <span className="eyebrow">DEMO WORKSPACE</span>
         <h2>Reset sample quiz progress</h2>
-        {settings?.public_demo && (
+        {settings?.public_demo && !user && (
           <p>
             Reset affects only this visitor’s sample quizzes. Uploaded notes and
             their results remain until session expiry.
@@ -1793,9 +1840,11 @@ function SettingsPage({ onReset }: { onReset: () => Promise<void> }) {
         <details className="settings-privacy">
           <summary>Privacy notice</summary>
           <p>
-            {settings.public_demo
-              ? "Your uploads and progress belong to this browser session and expire after one hour. Use nonsensitive notes. Research searches share only the selected topic with Crossref."
-              : "This local workspace is intended for your own device. Research searches share only the selected topic with Crossref. Preparing notes with an external AI provider sends their text to that provider."}
+            {user
+              ? "Your notes and progress are linked to your Google account and remain after sign-out or login expiry. This demonstration has bounded storage; keep your original notes. Only your basic profile is stored. Research searches share the selected topic with Crossref. Contact the project owner to request account or data deletion."
+              : settings.public_demo
+                ? "Your uploads and progress belong to this browser session and expire after one hour. Use nonsensitive notes. Research searches share only the selected topic with Crossref."
+                : "This local workspace is intended for your own device. Research searches share only the selected topic with Crossref. Preparing notes with an external AI provider sends their text to that provider."}
           </p>
         </details>
       )}
