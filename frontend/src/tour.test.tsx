@@ -80,9 +80,9 @@ beforeEach(() => {
   });
 });
 afterEach(cleanup);
-function app() {
+function app(url = "/") {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[url]}>
       <App />
     </MemoryRouter>,
   );
@@ -108,6 +108,49 @@ it("offers an optional welcome, respects Skip Tour, and can replay it", async ()
   expect(post).not.toHaveBeenCalled();
 });
 
+it("welcomes public visitors without provider badges or technical card details", async () => {
+  const normal = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async <T,>(path: string) =>
+    path === "/settings"
+      ? ({ provider: "MOCK", status: "Ready", public_demo: true } as T)
+      : ((await normal(path)) as T),
+  );
+  app();
+  const card = await screen.findByRole("region", {
+    name: "Your learning workspace",
+  });
+  expect(
+    within(card).getByRole("heading", { name: "Your Learning Workspace" }),
+  ).toBeTruthy();
+  expect(card.textContent).toContain(
+    "Welcome to your personalized learning space. Upload your notes, explore concepts, practice quizzes, and track your progress.",
+  );
+  expect(card.textContent).not.toMatch(
+    /MOCK|PROVIDER|NVIDIA|Nebius|4 MB|20 pages|100,000|quiz records/,
+  );
+  const header = screen.getByRole("banner");
+  expect(header.textContent).not.toMatch(/PROVIDER/);
+  expect(
+    within(header).getByRole("button", { name: "Guided tour" }),
+  ).toBeTruthy();
+  const upload = screen
+    .getByLabelText("Upload PDF notes")
+    .closest(".upload-control")!;
+  expect(upload.textContent).toContain(
+    "Up to 4 MB · 20 pages · 100,000 characters",
+  );
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("shows the unchanged local PDF limits beside document upload controls", async () => {
+  app("/documents");
+  await screen.findByText("Fixture sample");
+  for (const input of screen.getAllByLabelText("Upload PDF notes"))
+    expect(input.closest(".upload-control")?.textContent).toContain(
+      "Up to 10 MB · 200 pages · 2,000,000 characters",
+    );
+});
+
 it("rejects an oversized public PDF before sending its contents", async () => {
   const normal = vi.mocked(api).getMockImplementation()!;
   vi.mocked(api).mockImplementation(async <T,>(path: string) =>
@@ -116,7 +159,7 @@ it("rejects an oversized public PDF before sending its contents", async () => {
       : ((await normal(path)) as T),
   );
   app();
-  await screen.findByRole("region", { name: "Public sample preview" });
+  await screen.findByRole("region", { name: "Your learning workspace" });
   const input = screen.getAllByLabelText("Upload PDF notes")[0];
   const file = new File([new Uint8Array(4 * 1024 * 1024 + 1)], "large.pdf", {
     type: "application/pdf",
@@ -143,9 +186,12 @@ it.each([2 * 1024 * 1024 + 1, 4 * 1024 * 1024 - 1, 4 * 1024 * 1024])(
     );
     app();
     const notice = await screen.findByRole("region", {
-      name: "Public sample preview",
+      name: "Your learning workspace",
     });
-    expect(notice.textContent).toContain("4 MB, 20 pages, 100,000 characters");
+    expect(notice.textContent).not.toMatch(/4 MB|MOCK|NVIDIA|Nebius/);
+    expect(
+      screen.getByText("Up to 4 MB · 20 pages · 100,000 characters"),
+    ).toBeTruthy();
     const file = new File([new Uint8Array(size)], "boundary.pdf", {
       type: "application/pdf",
     });
@@ -174,7 +220,7 @@ it("confirms visitor-only sample reset and refreshes its actual statistics", asy
   );
   vi.mocked(post).mockResolvedValue({ reset_quizzes: 1 });
   app();
-  await screen.findByRole("region", { name: "Public sample preview" });
+  await screen.findByRole("region", { name: "Your learning workspace" });
   await userEvent.click(screen.getByRole("link", { name: "Settings" }));
   await screen.findByText(/Reset affects only this visitor/);
   await userEvent.click(
@@ -366,7 +412,7 @@ it("labels temporary visitor isolation and permits uploads and visitor-only rese
       : ((await normal(path)) as T),
   );
   app();
-  await screen.findByRole("region", { name: "Public sample preview" });
+  await screen.findByRole("region", { name: "Your learning workspace" });
   expect(screen.queryByText("LOCAL & PRIVATE")).toBeNull();
   expect(screen.getByText("Temporary visitor progress")).toBeTruthy();
   for (const input of screen.getAllByLabelText("Upload PDF notes"))

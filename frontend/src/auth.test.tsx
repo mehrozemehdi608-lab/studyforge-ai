@@ -7,6 +7,7 @@ import {
   cleanup,
   fireEvent,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import AuthGate, { AccountProfile, Avatar, type User } from "./Auth";
@@ -232,14 +233,30 @@ it("shows the authenticated profile in the real workspace without visitor placeh
     </MemoryRouter>,
   );
   await screen.findByText("Ada Learner");
-  expect(await screen.findByText("YOUR WORKSPACE · MOCK")).toBeTruthy();
+  const card = await screen.findByRole("region", {
+    name: "Your learning workspace",
+  });
+  expect(
+    within(card).getByRole("heading", { name: "Your Learning Workspace" }),
+  ).toBeTruthy();
+  expect(card.textContent).toContain(
+    "Welcome to your personalized learning space. Upload your notes, explore concepts, practice quizzes, and track your progress.",
+  );
+  expect(card.textContent).not.toMatch(
+    /MOCK|NVIDIA|Nebius|4 MB|100,000|quiz records/,
+  );
+  const header = screen.getByRole("banner");
+  expect(
+    within(header).getByRole("img", { name: "Ada Learner profile" }),
+  ).toBeTruthy();
+  expect(
+    within(header).getByRole("button", { name: "Guided tour" }),
+  ).toBeTruthy();
+  expect(header.textContent).not.toMatch(/PROVIDER/);
   expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
   expect(screen.queryByText("Temporary visitor workspace")).toBeNull();
   expect(screen.queryByText("Temporary visitor progress")).toBeNull();
   expect(screen.queryByText("Student workspace")).toBeNull();
-  expect(
-    screen.getByText(/Your notes and progress are linked to your account/),
-  ).toBeTruthy();
 });
 
 it("does not restore a stale session response after sign-out", async () => {

@@ -218,28 +218,34 @@ function App() {
       setBusy(false);
     }
   }
+  const uploadLimits = publicPreview
+    ? "Up to 4 MB · 20 pages · 100,000 characters"
+    : "Up to 10 MB · 200 pages · 2,000,000 characters";
   const uploader = (
-    <label className={"button primary " + (busy ? "disabled" : "")}>
-      <Plus size={17} />
-      {busy
-        ? "Extracting…"
-        : publicPreview
-          ? "Upload demo PDF"
-          : busy
-            ? "Extracting…"
-            : "Upload notes"}
-      <input
-        aria-label="Upload PDF notes"
-        type="file"
-        accept=".pdf,application/pdf"
-        disabled={busy}
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) void upload(f);
-          e.target.value = "";
-        }}
-      />
-    </label>
+    <div className="upload-control">
+      <label className={"button primary " + (busy ? "disabled" : "")}>
+        <Plus size={17} />
+        {busy
+          ? "Extracting…"
+          : publicPreview
+            ? "Upload demo PDF"
+            : busy
+              ? "Extracting…"
+              : "Upload notes"}
+        <input
+          aria-label="Upload PDF notes"
+          type="file"
+          accept=".pdf,application/pdf"
+          disabled={busy}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void upload(f);
+            e.target.value = "";
+          }}
+        />
+      </label>
+      <small className="upload-limits">{uploadLimits}</small>
+    </div>
   );
   return (
     <DemoContext.Provider
@@ -355,9 +361,6 @@ function App() {
               >
                 Guided tour
               </button>
-              <span className="provider">
-                <span className="status-dot" /> {providerName} PROVIDER
-              </span>
               {user ? (
                 <Avatar user={user} small />
               ) : (
@@ -365,35 +368,17 @@ function App() {
               )}
             </header>
             <main id="main-content" ref={mainRef} tabIndex={-1}>
-              {publicPreview && !user && (
+              {publicPreview && (
                 <section
-                  className="demo-banner"
-                  aria-label="Public sample preview"
+                  className="demo-banner workspace-banner"
+                  aria-label="Your learning workspace"
                 >
                   <div>
-                    <span className="tag purple">PUBLIC SAMPLE PREVIEW</span>
+                    <h2>Your Learning Workspace</h2>
                     <p>
-                      Your uploads and quiz progress belong to this browser
-                      session and expire after one hour, or sooner if hosting
-                      restarts. Text PDFs only: 4 MB, 20 pages, 100,000
-                      characters; three uploads per visitor. Use nonsensitive
-                      demo notes. MOCK only; no Nebius inference.
-                    </p>
-                  </div>
-                </section>
-              )}
-              {publicPreview && user && (
-                <section
-                  className="demo-banner"
-                  aria-label="Your student workspace"
-                >
-                  <div>
-                    <span className="tag purple">YOUR WORKSPACE · MOCK</span>
-                    <p>
-                      Your notes and progress are linked to your account. Text
-                      PDFs: 4 MB, 20 pages, 100,000 characters; up to three
-                      uploads and 50 quiz records. Use nonsensitive notes.
-                      NVIDIA / Nebius inference remains disabled.
+                      Welcome to your personalized learning space. Upload your
+                      notes, explore concepts, practice quizzes, and track your
+                      progress.
                     </p>
                   </div>
                 </section>
@@ -731,8 +716,8 @@ function App() {
                             <Upload size={28} />
                             <h3>Bring your lecture notes to life</h3>
                             <p>
-                              Text-based PDFs · Limits depend on local or
-                              public-demo mode
+                              Text-based PDFs. Scanned notes need OCR before
+                              upload.
                             </p>
                             {uploader}
                           </div>

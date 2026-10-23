@@ -1222,7 +1222,7 @@ select {
     font-size: 7px;
     padding: 5px;
   }
-  .topbar > .avatar {
+  .topbar > .avatar:not(.account-avatar) {
     display: none;
   }
   .breadcrumb {
@@ -1904,6 +1904,36 @@ main:focus {
 .demo-banner .text-link {
   margin: 0;
 }
+.demo-banner.workspace-banner {
+  padding: 18px 20px;
+  margin-bottom: 20px;
+}
+.workspace-banner h2 {
+  margin: 0 0 6px;
+  font-size: 17px;
+}
+.workspace-banner p {
+  margin: 0;
+  max-width: 72ch;
+  line-height: 1.65;
+  color: #b8bfd4;
+}
+.upload-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  max-width: 280px;
+}
+.upload-limits {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #9aa4bf;
+}
+.upload-zone .upload-control {
+  align-items: center;
+  margin-inline: auto;
+}
 .demo-entry {
   display: flex;
   justify-content: flex-end;
@@ -2029,6 +2059,9 @@ main:focus {
   }
 }
 @media (max-width: 720px) {
+  .demo-banner.workspace-banner {
+    padding: 16px;
+  }
   .topbar {
     gap: 10px;
     flex-wrap: wrap;
