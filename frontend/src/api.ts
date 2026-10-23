@@ -48,7 +48,13 @@ export type Analytics = {
     total: number;
     accuracy: number;
   }[];
-  history: { id: number; score: number; date: string; document_id: number }[];
+  history: {
+    id: number;
+    score: number;
+    date: string;
+    document_id: number;
+    schema_version?: number;
+  }[];
   recommendations: {
     document_id?: number | null;
     document_title?: string;

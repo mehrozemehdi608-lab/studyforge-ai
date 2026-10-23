@@ -12,6 +12,7 @@ from ..schemas import DocumentOut, Concept, QuizRequest, QuizOut, AnswerRequest,
 from ..services.providers import provider
 from ..services.material import material
 from ..services.adaptive import performance
+from ..services.quiz_grading import require_legacy
 from ..hosting import public_preview
 router = APIRouter(prefix='/api')
 
@@ -100,6 +101,7 @@ def submit(id: int, body: AnswerRequest, db: Session = Depends(get_db)):
     if not quiz: raise HTTPException(404, 'Quiz not found')
     if not quiz.questions:
         raise HTTPException(410, 'This demo quiz was reset. Start a new practice session.')
+    require_legacy(quiz.questions)
     if quiz.result: return quiz.result
     if set(body.answers) != {q['id'] for q in quiz.questions}: raise HTTPException(422, 'Answer every question before submitting.')
     details = []
@@ -125,6 +127,7 @@ def review_quiz(id: int, db: Session = Depends(get_db)):
         raise HTTPException(404, 'Quiz not found')
     if not quiz.questions:
         raise HTTPException(410, 'This demo quiz was reset. Start a new practice session.')
+    require_legacy(quiz.questions)
     return quiz
 
 @router.post('/demo/reset', response_model=ResetOut)

@@ -55,6 +55,7 @@ class HistoryOut(BaseModel):
     score: int
     date: str
     document_id: int
+    schema_version: int = 1
 class RecommendationOut(BaseModel):
     document_id: int | None = None
     document_title: str = ""

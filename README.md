@@ -9,6 +9,7 @@ A source-grounded adaptive study workspace for text-based lecture PDFs. Built lo
 - Validated PDF uploads, page text extraction, document library, and an extracted source-page reader.
 - Concepts with explicit definitions and exact source excerpts; unsupported facts are not invented.
 - Curated demo prompts and reliable definition-based quizzes with answers, source explanations, and saved history.
+- Advanced local practice alongside classic quizzes: versioned single-choice, True/False, and exact-set multiple-answer grading; Easy/Medium/Hard template settings, source explanations, recent-evidence avoidance, and topic diversity. No language models or credentials required. [Engine details and supported note formats](ADVANCED_QUIZ.md).
 - Document-specific weak-topic tracking, progress charts, and study recommendations explaining recent/lifetime evidence.
 - StudyForge Discover: optional YouTube and Crossref metadata, local caching, source labels, and honest search fallbacks.
 - Seven-step optional tour, contextual concept/source/practice/resource links, keyboard navigation, and responsive navy/purple design.

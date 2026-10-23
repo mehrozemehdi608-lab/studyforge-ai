@@ -7,6 +7,7 @@ import React, {
   useCallback,
 } from "react";
 import Discover from "./Discover";
+import AdvancedQuiz from "./AdvancedQuiz";
 import Tour from "./Tour";
 import { AccountProfile, Avatar, useAuth } from "./Auth";
 import Source from "./Source";
@@ -840,7 +841,7 @@ function App() {
                                   <div>
                                     <Link
                                       className="text-link"
-                                      to={`/quiz?document=${h.document_id}&review=${h.id}`}
+                                      to={`/quiz?document=${h.document_id}&review=${h.id}${h.schema_version === 2 ? "&engine=advanced" : ""}`}
                                     >
                                       Review quiz #{h.id}{" "}
                                       <ArrowUpRight size={13} />
@@ -1342,6 +1343,44 @@ function Concepts({
   );
 }
 function QuizPage({
+  docs,
+  onComplete,
+}: {
+  docs: Doc[];
+  onComplete: () => Promise<void>;
+}) {
+  const location = useLocation(),
+    navigate = useNavigate();
+  const query = new URLSearchParams(location.search);
+  const advanced = query.get("engine") === "advanced";
+  function switchEngine() {
+    if (advanced) query.delete("engine");
+    else query.set("engine", "advanced");
+    navigate(location.pathname + "?" + query.toString());
+  }
+  return (
+    <>
+      {!query.has("review") && (
+        <div className="notice quiz-engine-choice">
+          <span>
+            {advanced
+              ? "Advanced local practice"
+              : "Classic definition practice"}
+          </span>
+          <button className="button secondary" onClick={switchEngine}>
+            {advanced ? "Use classic practice" : "Try advanced local practice"}
+          </button>
+        </div>
+      )}
+      {advanced ? (
+        <AdvancedQuiz docs={docs} onComplete={onComplete} />
+      ) : (
+        <LegacyQuizPage docs={docs} onComplete={onComplete} />
+      )}
+    </>
+  );
+}
+function LegacyQuizPage({
   docs,
   onComplete,
 }: {

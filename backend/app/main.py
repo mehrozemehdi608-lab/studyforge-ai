@@ -10,6 +10,7 @@ from .services.demo import DEMO_TITLE, DEMO_PAGES
 from .routers.api import router
 from .routers.discover import router as discover_router
 from .routers.auth import router as auth_router
+from .routers.quiz_v2 import router as quiz_v2_router
 from .services.auth import AuthenticationMiddleware
 from .migrations import migrate_accounts
 from .services.discover import purge_expired
@@ -55,6 +56,7 @@ app = FastAPI(title='StudyForge AI', version='1.0.0', lifespan=lifespan)
 app.include_router(router)
 app.include_router(discover_router)
 app.include_router(auth_router)
+app.include_router(quiz_v2_router)
 app.middleware('http')(preview_guard)
 app.add_middleware(PublicDemoMiddleware)
 app.add_middleware(AuthenticationMiddleware)
