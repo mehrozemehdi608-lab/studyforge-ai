@@ -2191,11 +2191,21 @@ button:disabled {
 }
 .login-card .google-login {
   display: flex;
+  align-items: center;
   justify-content: center;
   gap: 12px;
   width: 100%;
   min-height: 48px;
+  padding: 0 18px;
+  border: 1px solid #ffffff24;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #ffffff, #e9e7f4);
+  color: #24243a;
+  font-size: 14px;
+  font-weight: 700;
   text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
 }
 .google-letter {
   font-weight: 800;
