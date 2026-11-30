@@ -2215,6 +2215,11 @@ button:disabled {
 .login-card .google-login:active {
   transform: translateY(0);
 }
+.login-card .google-login:focus-visible {
+  outline: 3px solid #a78bfa;
+  outline-offset: 3px;
+}
+
 .google-letter {
   font-weight: 800;
   font-size: 18px;
