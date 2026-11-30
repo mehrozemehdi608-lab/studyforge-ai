@@ -2212,6 +2212,9 @@ button:disabled {
   box-shadow: 0 8px 24px #0004;
   background: #ffffff;
 }
+.login-card .google-login:active {
+  transform: translateY(0);
+}
 .google-letter {
   font-weight: 800;
   font-size: 18px;
