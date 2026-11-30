@@ -2270,7 +2270,10 @@ button:disabled {
   letter-spacing: 2px;
   text-transform: uppercase;
 }
-
+.login-card .login-subtitle {
+  color: #b5bdd3;
+  line-height: 1.7;
+}
 
 
 
