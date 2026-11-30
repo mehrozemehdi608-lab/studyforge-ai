@@ -2223,7 +2223,10 @@ button:disabled {
   cursor: not-allowed;
   opacity: 0.6;
 }
-
+.login-card .google-login:disabled:hover {
+  transform: none;
+  box-shadow: none;
+}
 .google-letter {
   font-weight: 800;
   font-size: 18px;
